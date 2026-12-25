@@ -32,9 +32,10 @@ for (const id of (process.argv[2] ?? '1,4').split(',').map(Number)) {
 await p.evaluate(() => window.noon.play(3)); await p.waitForFunction(() => window.noon.sound.score); await p.waitForTimeout(300); await starts()
 const st = () => p.evaluate(() => ({ x: window.noon.sim.x, z: window.noon.sim.z }))
 const go = async (x, z) => { for (let i = 0; i < 400; i++) { const s = await st(), dx = x - s.x, dz = z - s.z, w = { KeyD: dx > .12, KeyA: dx < -.12, KeyS: dz > .12, KeyW: dz < -.12 }; for (const c in w) await p.keyboard[w[c] ? 'down' : 'up'](c); if (!Object.values(w).some(Boolean)) break; await p.waitForTimeout(8) } for (const c of ['KeyD', 'KeyA', 'KeyS', 'KeyW']) await p.keyboard.up(c) }
-await go(9.4, 4); await p.keyboard.press('KeyE'); await go(14, 4.5); await p.keyboard.down('KeyD'); await p.waitForFunction(() => window.noon.sim.dir === -1 && !window.noon.sim.ride); await p.keyboard.up('KeyD'); await p.waitForTimeout(1500)
+const at = s => p.waitForFunction(s => window.noon.sim.t > s * 60, s)
+await go(9.4, 4); await at(3.2); await go(14, 4.5); await at(8.1); await p.keyboard.down('KeyD'); await p.waitForFunction(() => window.noon.sim.dir === -1 && !window.noon.sim.ride); await p.keyboard.up('KeyD'); await p.waitForTimeout(1500)
 const l = await starts(); ok('live play: one start, one more at the inversion', l.length === 2, l.join(' '))
 // behind the dial, a preview starts over by itself (time is pushed forward by hand)
-const m = await p.evaluate(() => { const n = window.noon, seen = []; n.menu(); const h = n.view.frame; n.view.frame = (t, ...r) => { seen.push(t); return h.call(n.view, t, ...r) }; for (let i = 0; i < 60 * 45; i++) n.advance(1 / 60); n.view.frame = h; return [Math.max(...seen), seen.at(-1)] })
-ok('menu preview loops', m[1] < m[0] / 2, m.map(Math.round).join(' '))
+const m = await p.evaluate(() => { const n = window.noon, seen = []; n.menu(); const h = n.view.frame; n.view.frame = (t, ...r) => { seen.push(t); return h.call(n.view, t, ...r) }; for (let i = 0; i < 60 * 45; i++) n.advance(1 / 60); n.view.frame = h; return seen.map((t, i) => i ? Math.abs(t - seen[i - 1]) : 0).filter(d => d > 60).length })
+ok('menu preview loops', m > 0, m)
 console.log(bad ? bad + ' problems' : 'all good'); await b.close(); srv.close(); process.exit(bad ? 1 : 0)

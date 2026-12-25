@@ -40,7 +40,7 @@ export interface LevelDef {
   noon?: number     // when the clock strikes twelve, in seconds: at the end if you leave forward, at the start if you leave inverted
   at: [number, number]; way?: [number, number][]      // its place in the ring, see levels.ts
   startDir?: Dir; exitDir?: Dir | 0
-  itemDir?: Dir | Record<string, Dir>     // which way through time the things in the room move, all of them or each
+  itemDir?: Dir     // which way through time the things in the room move
   sched?: Record<string, [number, number][]>
   schedName?: Record<string, string>
   blast?: number
@@ -108,7 +108,7 @@ export class Sim {
     const d = this.wayIn(); this.h = Math.atan2(d[0], d[1])
     if (L.startCarry) this.pack = this.items.findIndex(i => i.id === L.startCarry)
     this.items.forEach((it, i) => {
-      const dir = (typeof L.itemDir === 'object' ? L.itemDir[it.id] : L.itemDir) ?? 1
+      const dir = L.itemDir ?? 1
       if (i !== this.pack && it.x >= 0) this.rests.push({ item: i, x: it.x, z: it.z, dir, a: dir === -1 ? this.N : 0, b: null, tau: -1, tauEnd: Infinity })
     })
     if (ghost?.length) {
@@ -520,8 +520,8 @@ function sentryTable(s: SentryDef, N: number): SentryState[] {
   return out.slice(0, N + 1)
 }
 
-/** "plate A", "both plates A", "all three plates A" */
-export const plates = (D: Door) => ['plate ', 'both plates ', 'all three plates '][D.plates.length - 1] + D.id
+/** "plate A", "both plates A" */
+export const plates = (D: Door) => (D.plates.length > 1 ? 'both plates ' : 'plate ') + D.id
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const mid = (c: [number, number] | number[]): [number, number] => [c[0] + .5, c[1] + .5]
 const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length
