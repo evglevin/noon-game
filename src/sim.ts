@@ -374,7 +374,7 @@ export class Sim {
     }
     const r = this.carry < 0 && this.nearRest()
     if (r) {
-      if (r.dir !== this.dir) return { label: 'You can only pick up a case moving through time in your direction.', ok: false }
+      if (r.dir !== this.dir) return { label: "Can't pick up a case moving the other way in time", ok: false }
       if (r.b !== null) return { label: `Your earlier self takes this case at ${clock(r.b, this.noon)}`, ok: false }
       return { label: 'Pick up the case', ok: true }
     }

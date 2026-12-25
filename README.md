@@ -5,7 +5,7 @@
 **[Play it: noongame.evgenylevin.com](https://noongame.evgenylevin.com/)**
 
 NOON is a free 3D puzzle game inspired by TENET. It runs in your browser with nothing to install and no account. You
-have 25 seconds to get a case containing a secret code through twelve rooms before the building blows up. Walk through a
+have 25 seconds to get a case containing secret documents through twelve rooms before the building blows up. Walk through a
 turnstile to live those seconds backwards and hold doors for your earlier self.
 
 ```

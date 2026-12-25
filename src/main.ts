@@ -19,14 +19,14 @@ const FAIL: Record<FailCode | 'sealed' | 'buried', [string, string]> = {
   contact: ['You walked into yourself', 'Nobody touched you the first time you lived this moment. Give your earlier self room to pass.'],
   seen: ['The robot spotted you', 'Stay out of its sight, even when it rolls backwards.'],
   end: ['Noon', 'The building blew up with you inside. Get out before noon.'],
-  far: ['Too far back', 'You\'ve gone back to the start of the strip. Use the turnstile sooner.'],
+  far: ['Too far back', 'The clock ran back to the start of the strip. Use the turnstile sooner.'],
   blast: ['Too close to the wall', 'Stay clear when the wall comes down and when it goes back up.'],
   crush: ['The shutter closed', 'You were under it. Watch its countdown.'],
   bridge: ['You needed that bridge', 'You broke the bridge before your earlier self could cross it.'],
-  door: ['The door closed', 'You were in the doorway when a plate came up.'],
+  door: ['The door closed', 'You were still in the doorway. Get all the way through while the door is open.'],
   plate: ['Missed the plate', ''],      // see missed()
   fall: ['The glass gave way', 'The bridge was already broken when you stepped onto it.'],
-  sealed: ['The exit locked again', 'The clock ran back to the moment the exit unlocked before you could get out. Enter the turnstile a little later to give yourself more time on the way back.'],
+  sealed: ['The exit locked again', 'You went back to the moment the exit unlocked. Before that, it was locked. Enter the turnstile a little later to give yourself more time on the way back.'],
   buried: ['Noon', 'The building blew up with you inside. Use the turnstile sooner.'],      // the same, in a room you leave inverted
 }
 
@@ -238,7 +238,7 @@ function win() {
   store(); sound.play('win'); show('win', true); show('w-again', true); tipUntil = 0
   $('w-title').textContent = L.id === 12 ? 'You\'re out' : 'What happened'
   const said = L.id === 12
-    ? 'You were the stranger who held the door. You left through the entrance before it locked. The case and the code inside are safe.'
+    ? 'You were the stranger who held the door open. You escaped through the entrance before it locked, and the secret documents are safe.'
     : L.id === 1 ? 'A stranger held the door for you. They were walking backwards.' : L.id === 10 ? 'The case is in the next room\'s vault. Go and get it.' : ''
   $('w-text').textContent = said; $('w-text').hidden = $('w-title').hidden = !said      // with nothing to say, the replay speaks for itself
   $('w-next').textContent = L.id === 12 ? 'Back to missions' : 'Next mission'; $('w-flip').textContent = 'Watch in reverse'
@@ -256,7 +256,7 @@ const late = () => sim.status === 'fail' && sim.dir === 1 && sim.t >= sim.noon &
 /** The clock runs on behind the card until all of it has come down. */
 const falling = () => late() && (sim.t - sim.noon) / HZ + after < 8
 function fail() {
-  mode = 'fail'; tipUntil = 0; let [a, b] = FAIL[late() ? sim.fail === 'end' ? 'end' : 'buried' : sim.fail === 'end' ? 'sealed' : sim.fail!]; if (late() && sim.L.late) b = sim.L.late; if (sim.fail === 'contact' && reentered()) b = 'You went back through the turnstile as soon as you came out. Walk away from the turnstile after you come out.'; if (sim.fail === 'plate') b = missed()
+  mode = 'fail'; tipUntil = 0; let [a, b] = FAIL[late() ? sim.fail === 'end' ? 'end' : 'buried' : sim.fail === 'end' ? 'sealed' : sim.fail!]; if (late() && sim.L.late) b = sim.L.late; if (sim.fail === 'contact' && reentered()) b = 'You went straight back into the turnstile. Walk away from it when you come out.'; if (sim.fail === 'plate') b = missed()
   if (late()) { view.stage!.bury({ x: sim.x, z: sim.z, t: 0, size: 1.2 }); mem.fall = 0 }
   $('f-title').textContent = a; $('f-text').textContent = b; show('fail', true)
   sound.stop(.1); sound.play(sim.fail === 'blast' ? 'blast' : late() ? 'noon' : 'paradox'); if (!calm) view.shake = 1.2
