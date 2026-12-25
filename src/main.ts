@@ -8,6 +8,7 @@ import { Sim, HZ, RIDE, SPEED, clock, clamp, plates, type Frame, type FailCode }
 import { LEVELS, GHOST_OFFSET } from './levels'
 import { runBot } from './bot'
 import { cycle } from './gait'
+import { END, when } from './ruin'
 import { loadModels } from './world'
 import { View } from './view'
 import { Walk } from './ring'
@@ -15,17 +16,19 @@ import { Sound } from './audio'
 import { Strip } from './strip'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const FAIL: Record<FailCode, [string, string]> = {
-  contact: ['You walked into yourself', 'You already lived this moment, and nobody touched you. You cannot change that now. Leave your earlier self room to pass.'],
-  seen: ['Seen', 'The watchman would have raised the alarm. Stay out of his sight.'],
-  end: ['Noon', 'The clock struck twelve and you were still inside.'],
-  far: ['Too far from noon', 'The strip below is all the time there is. Turn around in time before you reach its end.'],
-  blast: ['Demolished', 'Stay clear of that wall when it comes down, and when it goes back up.'],
+const FAIL: Record<FailCode | 'sealed' | 'buried', [string, string]> = {
+  contact: ['You walked into yourself', 'Nobody touched you the first time you lived this moment. Give your earlier self room to pass.'],
+  seen: ['The watchman spotted you', 'Stay out of his sight, even when he walks backwards.'],
+  end: ['Noon', 'The blast brought down this room\'s exit. Get through before noon.'],
+  far: ['Too far back', 'You\'ve gone back to the start of the strip. Use the turnstile sooner.'],
+  blast: ['Too close to the wall', 'Stay clear when the wall comes down and when it goes back up.'],
   crush: ['The shutter closed', 'You were under it. Watch its countdown.'],
-  bridge: ['You broke the bridge you needed', 'Another you still has to cross it. Use the other bridge.'],
-  door: ['The door closed', 'You were in the doorway, and nobody was holding the plate at that moment.'],
-  plate: ['The door would have stayed shut', ''],      // see missed()
-  fall: ['The glass gave way', 'The bridge was no longer there at this moment.'],
+  bridge: ['You needed that bridge', 'Another you still has to cross it. Use the other bridge.'],
+  door: ['The door closed', 'You were in the doorway when a plate came up.'],
+  plate: ['Missed the plate', ''],      // see missed()
+  fall: ['The glass gave way', 'The bridge was already broken when you stepped onto it.'],
+  sealed: ['The way out sealed up', 'The blast opened the way out. You went back far enough to undo it.'],      // noon, from the other side
+  buried: ['Buried', 'At 12:00:15, the building came down on you. Use the turnstile sooner.'],                // the far end of the strip, after noon
 }
 
 // ---- save ------------------------------------------------------------------------------------
@@ -56,12 +59,13 @@ let rep = { t: 0, dir: 1 as 1 | -1, lo: 0, hi: 0, rest: 0 }
 let walk = { path: null as Walk | null, sec: 0, sim: null as Sim | null, step: 0, d: 0 }      // on the way to the next room; `sim` is the one behind
 let hints = 0, tips = new Set<string>(), tipUntil = 0, tipLater = 0, real = 0
 const keys = new Set<string>(), ptr = { on: false, x: 0, y: 0 }, sound = new Sound(), strip = new Strip()
+let after = 0           // for how many seconds the building has been falling on whoever was too late
 let noted = false      // is the tip on screen about something that just happened?
 let fastBtn = false, undoBtn = false, actEdge = false
-let mem = { t: 0, doors: [] as boolean[], plates: [] as boolean[], sched: [] as boolean[], steps: new Map<object, number>(), seen: 0, owed: 0, paid: 0, carry: -1, dir: 1, cross: 0, note: '' }
+let mem = { t: 0, doors: [] as boolean[], plates: [] as boolean[], sched: [] as boolean[], steps: new Map<object, number>(), seen: 0, owed: 0, paid: 0, carry: -1, dir: 1, cross: 0, note: '', fall: 0 }
 
 function show(id: string, on: boolean) { $(id).hidden = !on }
-function tip(text: string, sec = 8) { $('tip').textContent = say(text); $('tip').classList.add('on'); tipUntil = real + sec; noted = false }
+function tip(text: string, sec = 8) { $('tip').classList.toggle('up', mode === 'play' && view.project(sim.x, 0, sim.z).y > innerHeight * .5); $('tip').textContent = say(text); $('tip').classList.add('on'); tipUntil = real + sec; noted = false }
 function tipFor(at: string) { const L = LEVELS[idx]; if (tips.has(at) || (at === 'carry' && tips.has('door'))) return; const t = L.tips?.find(t => t.at === at); if (t) { tips.add(at); tip(t.text) } }
 
 function load(i: number, keepTips = false, inv?: boolean) {
@@ -74,7 +78,7 @@ function load(i: number, keepTips = false, inv?: boolean) {
 const seenOpen = () => sim.L.due ? sim.debts.filter(d => sim.seenOpen(d)).length : 0
 function resetMem() {
   actEdge = false
-  mem = { t: sim.t, doors: sim.doors.map((_, i) => sim.doorOpen(i, sim.t)), plates: sim.doors.flatMap((d, i) => d.plates.map(p => sim.padDown(i, p, sim.t))), sched: ['K', 'J'].map(k => sim.schedOpen(k, sim.t)), steps: new Map(), seen: seenOpen(), owed: sim.owed.length, paid: sim.debts.length - sim.owed.length, carry: sim.carry, dir: sim.dir, cross: 0, note: sim.note }
+  mem = { t: sim.t, doors: sim.doors.map((_, i) => sim.doorOpen(i, sim.t)), plates: sim.doors.flatMap((d, i) => d.plates.map(p => sim.padDown(i, p, sim.t))), sched: ['K', 'J'].map(k => sim.schedOpen(k, sim.t)), steps: new Map(), seen: seenOpen(), owed: sim.owed.length, paid: sim.debts.length - sim.owed.length, carry: sim.carry, dir: sim.dir, cross: 0, note: sim.note, fall: (sim.t - sim.noon) / HZ }
 }
 /** Out of this room and through the corridor to the next one, in the same direction in time, while the clock runs on to noon. */
 function onward() {
@@ -118,14 +122,17 @@ function menu() {
   sel = LEVELS.find(l => !save.done[l.id])?.id ?? 12
   load(sel - 1, false, false); buildDial(); startReplay(true); askReset(false)
 }
+/** At the end of it all, the clock goes on past noon. */
+const OUT = (END + 10) * HZ
 /** Show the whole mission from outside time. */
 function startReplay(menuLoop = false) {
   const fr = [...sim.ghosts, ...sim.segs].flatMap(g => [g.from, g.frames[g.frames.length - 1].t])
   rep = { t: 0, dir: 1, lo: menuLoop ? 0 : Math.max(0, Math.min(...fr) - 20), hi: menuLoop ? sim.N : Math.min(sim.N, Math.max(...fr) + 40), rest: 0 }
-  rep.t = rep.lo; resetMem()
+  if (mode === 'win' && sim.L.handoff) { rep.hi = sim.N + OUT; rep.t = Math.max(sim.t, sim.N - 4 * HZ); resetMem(); mem.fall = -4; return }      // out in time: now look back at what you got out of
+  rep.t = rep.lo; resetMem(); mem.fall = (rep.t - sim.noon) / HZ
 }
 
-const livedText = (lived: number, span: number) => `You lived ${Math.round(lived)} seconds in the space of ${Math.round(span)}.`
+const livedText = (lived: number, span: number) => `You spent ${Math.round(lived)} seconds in the room. The clock covered just ${Math.round(span)} seconds.`
 function buildDial() {
   const d = $('dial'); d.replaceChildren()
   const hand = document.createElement('i'); hand.id = 'hand'; hand.style.transform = `rotate(${sel * 30}deg)`; d.append(hand)
@@ -134,7 +141,7 @@ function buildDial() {
   face.append(h, p, b); d.append(face)
   const paint = () => {
     const L = LEVELS[sel - 1], done = save.done[sel]
-    h.textContent = L.name; p.textContent = done ? 'Done.' + (done.span && done.lived > done.span + 1 ? ' ' + livedText(done.lived, done.span) : '') : L.brief[0]
+    h.textContent = L.name; p.textContent = done ? 'Done.' + (done.span && done.lived > done.span + 1 ? ' ' + livedText(done.lived, done.span) : '') : ''; p.hidden = !done
     b.textContent = done ? 'Play again' : sel === 1 ? 'Begin' : 'Play'; hand.style.transform = `rotate(${sel * 30}deg)`
     d.querySelectorAll('.n').forEach((n, i) => n.classList.toggle('sel', i + 1 === sel))
   }
@@ -223,7 +230,7 @@ function hint() {
   }
   hints = 0; const r = solved(LEVELS[idx]); $('hud').classList.add('moving'); $('tip').classList.remove('on')
   sim = r; view.load(sim); mode = 'demo'; startReplay(); view.polarity(false); peek = null
-  show('fail', false); show('win', true); $('w-title').textContent = 'One way to do it'; $('w-text').textContent = 'Every pass, played together. Drag the strip to move through time.'; $('w-next').textContent = 'Try it yourself'; $('w-flip').textContent = 'Watch in reverse'; show('w-again', false); tipUntil = 0
+  show('fail', false); show('win', true); $('w-title').textContent = 'One way to do it'; $('w-text').textContent = 'Watch all your trips through the room at once. Drag the strip to move through time.'; $('w-next').textContent = 'Try it yourself'; $('w-flip').textContent = 'Watch in reverse'; show('w-again', false); tipUntil = 0
 }
 
 function win() {
@@ -232,26 +239,44 @@ function win() {
   if (!(save.done[L.id]?.span && save.done[L.id].lived <= lived)) save.done[L.id] = { lived, span }
   if (L.id === 1 && !save.first?.length) save.first = packRun(sim)      // the first time is the one that counts
   store(); sound.play('win'); show('win', true); show('w-again', true); tipUntil = 0
-  $('w-title').textContent = L.id === 12 ? 'You were always here' : 'What happened'
+  $('w-title').textContent = L.id === 12 ? 'You\'re out' : 'What happened'
   const count = ['', 'one of you', 'two of you', 'three of you', 'four of you', 'five of you'][n] ?? `${n} of you`
   $('w-text').textContent = L.id === 12
-    ? 'The stranger behind the glass was you. So was whoever left the case. Your first self carries it out, all the way round, and back to this room. Nobody ever made it. You can go home now.'
-    : n === 1 ? 'Somebody held that door for you. Remember the room.' : `It took ${count}. ${livedText(lived, span)}` + (L.id === 11 ? ' The case is yours again. Take it back to the room where you found it.' : '')
+    ? 'You were the stranger behind the glass. You found the case because you left it there. It goes round and round the same twelve rooms. Nobody ever brought it in. The code is out, in your head. Behind you, the building comes down right on time.'
+    : n === 1 ? 'A stranger held the door for you. They were walking backwards.' : `It took ${count}. ${livedText(lived, span)}` + (L.id === 10 ? ' The case is in the next vault. Go and get it.' : L.id === 11 ? ' You have the case back. You\'ve learned the code by heart.' : '')
   $('w-next').textContent = L.id === 12 ? 'Back to missions' : 'Next mission'; $('w-flip').textContent = 'Watch in reverse'
   startReplay(); view.polarity(false, sim.x, sim.z)
 }
 function missed() {
   const d = sim.missed!, D = sim.doors[d.door], left = sim.held(d.door, sim.t - sim.dir)
-  return `Door ${D.id} was open from ${sim.owedSpan(d).text}, so ${D.plates.length > 1 ? plates(D) + ' were held' : 'somebody was on the plate'} all that time. ${left ? 'You left too soon.' : 'You were not there in time.'}`
+  return `To keep door ${D.id} open, you had to hold ${D.plates.length > 1 ? 'both plates down together' : 'the plate down'} from ${sim.owedSpan(d).text}. ${left ? 'You left too soon.' : 'You were not there in time.'}`
 }
+/** Has the building come down on you, rather than something else gone wrong? */
+const late = () => sim.status === 'fail' && sim.dir === 1 && sim.t >= sim.noon && (sim.fail === 'end' || sim.fail === 'far')
+/** The clock runs on behind the card until all of it has come down. */
+const falling = () => late() && (sim.t - sim.noon) / HZ + after < END + 8
 function fail() {
-  mode = 'fail'; tipUntil = 0; let [a, b] = FAIL[sim.fail!]; if (sim.fail === 'end' && sim.L.late) b = sim.L.late; if (sim.fail === 'plate') b = missed()
+  mode = 'fail'; tipUntil = 0; let [a, b] = FAIL[late() ? sim.fail === 'end' ? 'end' : 'buried' : sim.fail === 'end' ? 'sealed' : sim.fail!]; if (sim.fail === 'end' && sim.L.late) b = sim.L.late; if (sim.fail === 'plate') b = missed()
+  const down = late(), noon = down && sim.fail === 'end', me = { x: sim.x, z: sim.z, t: 1, size: 1.2 }, E = sim.exits      // at noon only the way out goes, and the rest of it as late as ever
+  if (down) { view.stage!.bury(...noon ? [{ x: avg(E, 0) + .5, z: avg(E, 1) + .5, t: 0, size: 1.3 }, me] : [me]); mem.fall = (sim.t - sim.noon) / HZ }
   $('f-title').textContent = a; $('f-text').textContent = b; show('fail', true)
-  sound.stop(.1); sound.play(sim.fail === 'blast' ? 'blast' : sim.fail === 'end' ? 'noon' : 'paradox'); if (!calm) view.shake = 1.2
+  sound.stop(.1); sound.play(sim.fail === 'blast' ? 'blast' : sim.fail === 'end' ? 'noon' : 'paradox'); if (noon) sound.play('blast', 1, .8); if (!calm) view.shake = noon ? 2.2 : 1.2
 }
 
 // ---- sounds made by the world as the clock passes over it ------------------------------------
+/** Every explosion the clock passes over, `s` seconds after noon. */
+function ruinSounds(s: number, dir: 1 | -1) {
+  const a = Math.min(mem.fall, s), b = Math.max(mem.fall, s); mem.fall = s; if (b <= 0 || b - a > 2) return
+  if (Math.floor(a - 1e-6) !== Math.floor(b - 1e-6) && b < END) sound.play('alarm', dir, .3)      // once a second, with the red light
+  for (const m of view.stage!.ruin.booms) {
+    const t = when(m.t); if (t < a || t >= b) continue
+    // the small ones are somewhere else in the building; the last ones are not
+    const end = m.t >= 1; sound.play('blast', dir, end ? 1 : m.size * .7, end ? m.t === 1 ? .55 : .7 + (m.x * 7 % 1) * .3 : .6 + (m.x * 7 % 1) * .15)
+    if (!calm) { view.shake = Math.max(view.shake, end ? 4 : m.size * 1.3); if (m.t === 1) view.flash = .75 }
+  }
+}
 function worldSounds(t: number, dir: 1 | -1, live: boolean) {
+  if (!late()) ruinSounds((t - sim.noon) / HZ, dir)      // after the end the building has a time of its own
   const T = Math.round(clamp(t, 0, sim.N)); if (T === mem.t && !live) return
   sim.doors.forEach((_, i) => { const o = sim.doorOpen(i, T); if (o !== mem.doors[i]) { sound.play('door', dir, .6); mem.doors[i] = o } })
   let k = 0; for (const [i, d] of sim.doors.entries()) for (const p of d.plates) { const o = sim.padDown(i, p, T); if (o !== mem.plates[k]) { sound.play('plate', dir, .6, o ? 1 : .8); mem.plates[k] = o } k++ }
@@ -268,11 +293,12 @@ function frame(now: number) {
 }
 function advance(dt: number) {
   real += dt
-  document.body.classList.toggle('walk', mode === 'walk')
-  if (mode === 'walk') { sound.rest(true); sound.stop(.8); walking(dt); document.body.classList.toggle('inv', view.inv); return }
+  document.body.classList.toggle('walk', mode === 'walk'); if (mode !== 'fail') after = 0
+  if (mode === 'walk') { sound.rest(true); sound.stop(.8); { const t = (walk.sim!.t - walk.sim!.noon) / HZ * (1 - Math.min(1, walk.sec / walkTime())); sound.rumble(t > 0 ? .35 : 0) } walking(dt); document.body.classList.toggle('inv', view.inv); return }
   let tf = sim.t, dir: number = sim.dir, live = false
   if (mode === 'menu' || mode === 'win' || mode === 'demo') {
-    const pace = (rep.hi - rep.lo) / HZ > 24 ? 1.5 : 1, end = rep.dir === 1 ? rep.hi : rep.lo
+    const past = (rep.t - sim.noon) / HZ, long = rep.hi > sim.N && past > 2 && past < END - 2      // the wait between noon and the end of it all, seen from outside
+    const pace = long ? 4 : (rep.hi - rep.lo) / HZ > 24 && rep.t < sim.N - 5 * HZ ? 1.5 : 1, end = rep.dir === 1 ? rep.hi : rep.lo
     if (rep.t !== end) { rep.t = clamp(rep.t + rep.dir * dt * HZ * (mode === 'menu' ? 1 : pace), rep.lo, rep.hi); rep.rest = 0 }
     else if (mode === 'menu' && (rep.rest += dt) > 1.3) rep.t = rep.lo      // behind the dial it loops; otherwise it stays on the last moment
     if (mode !== 'menu') { if (rep.t === end) sound.stop(.8); else sound.sync(rep.t, rep.dir, pace) }
@@ -312,7 +338,7 @@ function advance(dt: number) {
           if (mode === 'play') sound.sync(sim.t + sim.dir * acc, sim.dir, fast ? 4 : 1)
           if (sim.status === 'fail') fail(); else if (sim.status === 'win') { win(); tf = rep.t; dir = rep.dir; live = false }
         }
-      } else if (mode === 'fail') sound.stop(.1)
+      } else if (mode === 'fail') { sound.stop(.1); if (falling()) { after += dt; ruinSounds((sim.t - sim.noon) / HZ + after, 1) } }
       if (peek !== null) sound.stop(.05)
       if (mode !== 'play' || peek !== null) actEdge = false      // otherwise it waits for the next tick
     }
@@ -321,7 +347,12 @@ function advance(dt: number) {
   const p = live && peek === null
   // wherever time stands still there is calm music; the mission's own takes over once it moves
   sound.rest(mode === 'menu' || mode === 'fail' || (mode === 'play' ? !$('hud').classList.contains('moving') || !sound.score : rep.t === (rep.dir === 1 ? rep.hi : rep.lo)))
-  view.frame(tf, sim.noon, dir, live, dt, real, { px: p ? sim.x : undefined, pz: p ? sim.z : undefined, wide: mode === 'win' || mode === 'demo', card: mode === 'win' || mode === 'demo' ? 560 : mode === 'play' && !$('hud').classList.contains('moving') ? 460 : 0, menu: mode === 'menu', trails: mode === 'play', brk: calm ? 0 : mode === 'fail' ? 1 : undoing ? .35 : 0, dim: 0 })
+  // the rumble of a building on its way down, or back up
+  const s = (tf - sim.noon) / HZ + after, moves = mode === 'fail' ? falling() : mode === 'play' ? started && peek === null && !undoing : rep.t !== (rep.dir === 1 ? rep.hi : rep.lo)
+  sound.rumble(mode !== 'menu' && moves && s > 0 ? s > END ? .15 + .85 * Math.exp(-(s - END) / 2.5) : .12 + .6 * (s / END) ** 1.5 : 0)
+  // tremors that come and go, and get stronger
+  if (!calm && mode !== 'menu' && moves && s > 0 && s < END) view.shake = Math.max(view.shake, (.06 + .5 * (s / END) ** 2) * Math.max(0, Math.sin(s * 1.9) * Math.sin(s * .83 + 1)))
+  view.frame(tf, sim.noon, dir, live, dt, real, { px: p ? sim.x : undefined, pz: p ? sim.z : undefined, wide: mode === 'win' || mode === 'demo', card: mode === 'win' || mode === 'demo' || mode === 'fail' ? 560 : mode === 'play' && !$('hud').classList.contains('moving') ? 460 : 0, menu: mode === 'menu', trails: mode === 'play', after, brk: calm || after ? 0 : mode === 'fail' ? 1 : undoing ? .35 : 0, dim: 0 })
   ui(tf, dir, live)
 }
 function events() {
@@ -329,7 +360,7 @@ function events() {
   if (sim.frames[0].t === sim.noon && sim.frames.length === 2) sound.play('noon', sim.dir, .6)      // every mission but the first sets out from the stroke itself
   const paid = sim.debts.length - sim.owed.length, owed = sim.owed.length
   const seen = seenOpen(); if (seen > mem.seen) { sound.play('credit'); tipFor('debt') } mem.seen = seen
-  if (owed < mem.owed && paid > mem.paid) { sound.play('paid'); if (started) tip('That is why the door was open.', 4) }
+  if (owed < mem.owed && paid > mem.paid) { sound.play('paid'); if (started) tip('You held the door open for your earlier self.', 4) }
   mem.owed = owed; mem.paid = paid
   if (sim.carry !== mem.carry) { sound.play(sim.carry >= 0 ? 'pick' : 'drop'); if (sim.carry >= 0) tipFor('carry'); mem.carry = sim.carry }
   if (sim.nearRest()) tipFor('item'); if (sim.nearDoor() >= 0) tipFor('door')
@@ -354,7 +385,7 @@ function ui(tf: number, dir: number, live: boolean) {
     for (const id of ['K', 'J']) {
       const iv = s.L.sched?.[id]?.[0]; if (!iv) continue
       const cells: number[][] = []; s.map.forEach((r, z) => [...r].forEach((c, x) => { if (c === id) cells.push([x + .5, z + .5]) })); if (!cells.length) continue
-      const open = s.schedOpen(id, Math.round(tf)), edge = iv.map(v => v * HZ).filter(v => v > 0 && v < s.N && (v - tf) * dir > 0).sort((a, b) => (a - b) * dir)[0]
+      const now = Math.round(tf), open = s.schedOpen(id, now), edge = iv.map(v => v * HZ).filter(v => v > 0 && v < s.N && (v - now) * dir > 0).sort((a, b) => (a - b) * dir)[0]
       if (edge !== undefined) label(`${open ? 'Closes' : 'Opens'} in ${left((edge - tf) * dir)} s`, avg(cells, 0), 1.1, Math.min(...cells.map(c => c[1])) - .4)
       else label(open ? 'Open' : 'Closed', avg(cells, 0), 1.1, Math.min(...cells.map(c => c[1])) - .4)
     }
@@ -367,16 +398,16 @@ function ui(tf: number, dir: number, live: boolean) {
     for (const d of s.owed) for (const p of s.doors[d.door].plates) {
       const k = p.join(); if (seen.has(k) || d.t1 - d.t0 < 6 || (s.L.due && !s.seenOpen(d))) continue
       const q = s.owedSpan(d), until = dir === 1 ? q.lo - tf : tf - q.hi, inside = tf >= q.lo && tf <= q.hi, on = inside && s.plateDown(p, Math.round(tf))
-      if (s.L.due && dir === d.dir) { seen.add(k); if (!inside) label('Owed', p[0], .9, p[1] - .4, 'debt'); else if (!on) label(s.doors[d.door].plates.length > 1 ? 'Held later' : 'You, later', p[0], 1.5, p[1] - .4, 'debt'); continue }
+      if (s.L.due && dir === d.dir) { seen.add(k); if (!inside) label('Owed', p[0], .9, p[1] - .4, 'debt'); else if (!on) label(s.doors[d.door].plates.length > 1 ? 'Hold both later' : 'Hold this later', p[0], 1.5, p[1] - .4, 'debt'); continue }
       if (!inside && until < 0) { if (dir === -1) { seen.add(k); label(d.paid ? 'Not held long enough' : 'Still owed', p[0], .9, p[1] - .4, 'debt') } continue }
-      seen.add(k); label(on ? `Keep holding, ${left(dir === 1 ? q.hi - tf : tf - q.lo)} s` : inside ? 'Hold' : s.L.id > 6 ? 'Owed' : `Hold in ${left(until)} s`, p[0], inside ? 1.5 : .9, p[1] - .4, 'debt')
+      seen.add(k); label(on ? `Keep holding, ${left(dir === 1 ? q.hi - tf : tf - q.lo)} s` : inside ? 'Hold now' : s.L.id > 6 ? 'Owed' : `Hold in ${left(until)} s`, p[0], inside ? 1.5 : .9, p[1] - .4, 'debt')
     }
     const e = s.exits; label('Way out', avg(e, 0) + .5, 1.35, Math.min(...e.map(c => c[1])), 'out', s.L.exitDir === -1 ? 'var(--cyan)' : 'var(--red)')
   }
   for (; n < pool.length; n++) pool[n].hidden = true
   if (mode === 'menu') return
-  $('clock').textContent = clock(tf, sim.noon, true); $('clock').classList.toggle('late', (mode === 'play' || mode === 'fail') && peek === null && dir === sim.L.exitDir && (sim.noon - tf) * dir >= 0 && (sim.noon - tf) * dir <= 5 * HZ && sim.frames.length > 5 * HZ)
-  const sm = document.createElement('small'); sm.textContent = peek !== null ? 'Looking at another moment' : mode === 'win' || mode === 'demo' ? '' : !started ? 'Time starts when you do' : undoing ? 'Undoing' : sim.dir === 1 ? 'Forward' : 'Inverted'; $('clock').append(sm)
+  $('clock').textContent = clock(tf + after * HZ, sim.noon, true); $('clock').classList.toggle('late', (mode === 'play' || mode === 'fail') && peek === null && dir === sim.L.exitDir && (sim.noon - tf) * dir >= 0 && (sim.noon - tf) * dir <= 5 * HZ && sim.frames.length > 5 * HZ)
+  const sm = document.createElement('small'); sm.textContent = peek !== null ? 'Looking at another moment' : mode === 'win' || mode === 'demo' ? '' : !started ? sim.frames.length > 1 ? 'Move to resume' : 'Move to start' : undoing ? 'Undoing' : sim.dir === 1 ? 'Forward' : 'Inverted'; $('clock').append(sm)
   const goals: { ok: boolean; text: string; debt?: boolean }[] = mode === 'play' || mode === 'fail' ? sim.goalState() : []
   if (sim.owed.length && goals !== undefined && (mode === 'play' || mode === 'fail')) for (const d of sim.L.handoff ? [] : sim.owed.slice(0, 3)) if (d.t1 - d.t0 > 6 && sim.seenOpen(d)) goals.push({ ok: false, debt: true, text: `Hold ${plates(sim.doors[d.door])}${sim.owedSpan(d).one ? ' at ' : ', '}${sim.owedSpan(d).text}` })
   if (mode === 'play' || mode === 'fail') goals.push({ ok: false, text: 'Reach the way out' })
@@ -384,7 +415,7 @@ function ui(tf: number, dir: number, live: boolean) {
   const can = mode === 'play' && live && peek === null ? sim.prompt() : null, pr = can?.quiet ? null : can, el = $('prompt')
   el.className = pr ? 'on' + (pr.ok ? '' : ' no') : ''; if (pr && el.dataset.k !== pr.label) { el.dataset.k = pr.label; const b = document.createElement('b'), t = document.createElement('span'); b.textContent = touch ? 'Act' : 'E'; t.textContent = pr.label; el.replaceChildren(b, t) }
   if (real > tipUntil) $('tip').classList.remove('on')
-  strip.draw(sim, tf, inv, real, peek !== null)
+  strip.draw(sim, Math.min(tf, sim.N), inv, real, peek !== null)
 }
 const avg = (a: number[][], k: number) => a.reduce((s, c) => s + c[k], 0) / a.length
 

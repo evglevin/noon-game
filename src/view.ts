@@ -2,15 +2,16 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { N8AOPass } from 'n8ao'
-import { pol } from './materials'
+import { pol, ruin } from './materials'
 import { Stage, Agent, buildGround, model, dress, sink } from './world'
 import { Building } from './building'
+import { END, alarm } from './ruin'
 import { smooth, type Sim } from './sim'
 
 const Lens = {
-  uniforms: { tDiffuse: { value: null }, uBreak: { value: 0 }, uTime: { value: 0 }, uDim: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uBreak: { value: 0 }, uTime: { value: 0 }, uDim: { value: 0 }, uFlash: { value: 0 }, uAlarm: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uBreak, uTime, uDim; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uBreak, uTime, uDim, uFlash, uAlarm; varying vec2 vUv;
   float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
   void main(){
     vec2 uv = vUv, c = uv - .5;
@@ -20,8 +21,10 @@ const Lens = {
     vec3 col = vec3(texture2D(tDiffuse, uv + c * a).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - c * a).b);
     col = pow(clamp(col, 0., 1.), vec3(1./2.2));
     col *= 1. - dot(c, c) * .42;
+    col = mix(col, vec3(1., .1, .06) * (.45 + .55 * dot(col, vec3(.3,.6,.1))), uAlarm * (.3 + .9 * dot(c, c)));      // everything goes red, the edges most, so that the room stays readable
     col = mix(col, vec3(dot(col, vec3(.3,.6,.1))) * .75, uBreak * .8);
     col = mix(col, col * .5, uDim);
+    col = mix(col, vec3(1., .95, .82), uFlash);
     col += (h(uv + fract(uTime)) - .5) * .018;
     gl_FragColor = vec4(col, 1.);
   }`,
@@ -33,7 +36,7 @@ export class View {
   sun = new THREE.DirectionalLight('#fff0cf', 3.55); sky = new THREE.HemisphereLight('#cdbcff', '#ffb648', 1.25)
   ground: THREE.Mesh; building = new Building(); stage: Stage | null = null
   left: Stage | null = null; private walker = new Agent(); calm = false
-  focus = new THREE.Vector3(); yaw = 0; shake = 0; zoom = 1; dist = 40; w = 1; h = 1
+  focus = new THREE.Vector3(); yaw = 0; shake = 0; flash = 0; zoom = 1; dist = 40; w = 1; h = 1
   side = 0; lift = 0; calls = 0; private wave = 0
   private flying = false; private vel = new THREE.Vector2(); private over = -1; private sec = 0
 
@@ -90,14 +93,17 @@ export class View {
   }
   get inv() { return pol.uNew.value > .5 }
 
-  frame(tf: number, noon: number, dir: number, live: boolean, dt: number, real: number, opt: { px?: number; pz?: number; wide?: boolean; menu?: boolean; trails?: boolean; brk?: number; dim?: number; card?: number; walk?: { k: number; x: number; z: number; h: number; step: number; v: number; dir: number; tf: number; item: boolean } }) {
+  frame(tf: number, noon: number, dir: number, live: boolean, dt: number, real: number, opt: { px?: number; pz?: number; wide?: boolean; menu?: boolean; trails?: boolean; brk?: number; dim?: number; card?: number; after?: number; walk?: { k: number; x: number; z: number; h: number; step: number; v: number; dir: number; tf: number; item: boolean } }) {
     if (this.wave) { this.wave += dt; pol.uR.value = 1.5 * this.wave * 9 + (this.wave * 5.2) ** 2; if (pol.uR.value > 90) { this.wave = 0; pol.uOld.value = pol.uNew.value; pol.uR.value = 999 } }
     this.side += ((opt.card && this.w > 600 ? Math.min(opt.card, this.w * .4) * .5 : 0) - this.side) * (1 - Math.exp(-dt * 4))
     this.lift += ((opt.card && this.w <= 600 ? this.h * .13 : 0) - this.lift) * (1 - Math.exp(-dt * 4))      // on a tall phone the card is below, so the room moves up
     const st = this.stage!, w = opt.walk
     // in the menu the sun stands still at noon, so that nothing but the camera moves; in a corridor it goes on with the clock
     const now = opt.menu ? 0 : w ? (w.tf - this.left!.sim.noon) / 60 : (tf - noon) / 60, sec = this.sec += (now - this.sec) * (this.over < 0 || Math.abs(now - this.sec) < .5 ? 1 : 1 - Math.exp(-dt * 4))      // it swings over when another moment is shown
-    st.draw(tf, dir, live, real, opt.trails ?? true)
+    // the building falls with the clock, and goes on falling for `after` seconds once a mission has ended with it
+    const fall = opt.menu ? 0 : now + (opt.after ?? 0); ruin.uFall.value = fall; this.building.draw(fall)
+    if (!w) st.hideMe = !!opt.after && fall > END + .12
+    st.draw(tf, dir, live, real, opt.trails ?? true); st.drawRuin(fall); this.left?.drawRuin(fall)
     const there = w ? smooth((w.k - .62) / .38) : 1      // how far the picture has settled on the next room
     if (w) {
       this.left!.draw(w.tf, dir, false, real, false)
@@ -128,7 +134,7 @@ export class View {
     // slide the picture sideways on the menu to make room for the dial
     const big = this.w > 900; this.cam.setViewOffset(this.w, this.h, blend(-this.side, big ? this.w * .23 : 0), blend((bar - top) / 2 + this.lift, big ? 0 : this.h * .1), this.w, this.h)
     this.ground.position.x = f.x; this.ground.position.z = f.z; this.light(sec)
-    const u = this.lens.uniforms; u.uTime.value = real % 100; u.uBreak.value += ((opt.brk ?? 0) - u.uBreak.value) * Math.min(1, dt * 9); u.uDim.value += ((opt.dim ?? 0) - u.uDim.value) * Math.min(1, dt * 6)
+    const u = this.lens.uniforms; u.uTime.value = real % 100; u.uFlash.value = this.flash; u.uAlarm.value = (this.calm ? .35 * +(fall > 0 && fall < END) : alarm(fall)) * (opt.wide ? .4 : 1); this.flash *= Math.exp(-dt * 5); u.uBreak.value += ((opt.brk ?? 0) - u.uBreak.value) * Math.min(1, dt * 9); u.uDim.value += ((opt.dim ?? 0) - u.uDim.value) * Math.min(1, dt * 6)
     this.r.info.reset(); this.comp.render(dt); this.calls = this.r.info.render.calls
   }
   private reach = [0, 0]; private dirs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]

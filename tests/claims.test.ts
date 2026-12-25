@@ -17,14 +17,12 @@ describe('what the hints say is true', () => {
     const m = (w: number): Cmd[] => [['wait', w], ['turn', '1'], ['go', 15.2, 3.7], ['go', 21.5, 3.7]]
     for (const w of [0, 2, 4]) expect(run(2, m(w)), `${w}`).toBe('win') })
   it('12: the case has to be there before your first self walks in', () => {
-    expect(run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 6.5], ...end12])).toMatch(/^Your first self walked in at 11:59:35/) })
+    expect(run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 6.5], ...end12])).toMatch(/^Your earlier self saw the case on the floor at 11:59:35/) })
   it('7: the wait beyond the door matters, and there is room for error', () => {
     const at = (w: number): Cmd[] => LEVELS[6].solution.map((c, i) => i === 2 ? ['until', w] : c)
     for (const w of [1, 2, 3]) expect(run(7, at(w)), `${w}`).toBe('win'); expect(run(7, at(6))).toMatch(/^plate/) })
-  const m6 = (at: number, hide: Cmd[] = []): Cmd[] => [['until', at], ['turn', '1'], ...hide, ['go', 4.6, 3.7], ['until', 2.9], ['go', .5, 3.7]]
-  it('6: turn around while he walks into the alcove, or hide behind a column later on', () => {
-    for (const t of [7, 8, 9.5]) expect(run(6, m6(t)), `at ${t}`).toBe('win')
-    for (const t of [17, 18]) { expect(run(6, m6(t, [['go', 14.4, 2.4], ['until', 13.3]])), `column, at ${t}`).toBe('win'); expect(run(6, m6(t)), `no column, at ${t}`).toMatch(/^seen/) } })
+  const m6 = (at: number): Cmd[] => [['until', at], ['turn', '1'], ['go', 4.6, 3.7], ['until', 2.9], ['go', .5, 3.7]]
+  it('6: turn around while he walks into the alcove', () => { for (const t of [7, 8, 9.5]) expect(run(6, m6(t)), `at ${t}`).toBe('win'); expect(run(6, m6(12))).toMatch(/^seen/) })
   it('4: the few seconds beyond the door matter', () => {
     const m = (w: number): Cmd[] => LEVELS[3].solution.map((c, i) => i === 3 ? ['wait', w] : c)
     for (const w of [3, 4]) expect(run(4, m(w)), `${w}`).toBe('win'); expect(run(4, m(0))).toMatch(/^plate/) })

@@ -1,4 +1,5 @@
 import type { LevelDef } from './sim'
+import { END } from './ruin'
 
 // Map legend
 //  # wall   = glass wall (see through)   O column   (space) nothing
@@ -10,10 +11,12 @@ import type { LevelDef } from './sim'
 // The rooms are one building, a ring around a courtyard. `at` is where a room stands in it, `way` the corridor that
 // leads from its way out to the next way in. You leave a room and enter the next in the same direction in time.
 //
-// It all happens on one day, and noon is where everything turns around. The odd rooms are walked in the last seconds
+// It all happens on one day. The building blows up at noon (ruin.ts), and noon is where everything turns around. The odd rooms are walked in the last seconds
 // before it, the even ones in the first seconds after it: you come out of one forward, reach noon in the corridor, and
 // start the next on the stroke; go on, turn around, come out inverted, and noon is where the one after that begins,
-// running backwards. So whichever way you leave, you have to be out before the clock is back at noon. The eleventh
+// running backwards, while the building puts itself back together. So whichever way you leave, you have to be out before
+// the clock is back at noon: before it the way out has yet to come down, after it the blast has only just opened it. The
+// building goes up at the same moment in all of them, END seconds after noon, so that is how long every even room lasts. The eleventh
 // spans both sides, and that is how the twelfth can be the first room again, in the first room's seconds.
 
 export const LEVELS: LevelDef[] = [
@@ -33,19 +36,19 @@ export const LEVELS: LevelDef[] = [
       '#########################',
     ],
     sched: { K: [] },
-    brief: ['There is a case on the floor. Nobody knows who left it there.', 'Carry it to the way out before noon.'],
+    brief: ['You\'re inside a building wired to blow. At noon the charges go off and the building starts to come down.', 'The case on the floor holds a secret code. Take the case with you and get out before noon.', 'Twelve rooms to go. You have 25 seconds.'],
     hint: ['Walk to the case, pick it up, and head for the door. Someone is already helping you.'],
     tips: [
       { at: 'start', text: 'Walk with WASD, the arrow keys, or by holding the mouse where you want to go.' },
       { at: 'carry', text: 'The door has no handle. Walk up to it anyway.' },
-      { at: 'door', text: 'Someone behind the glass is holding it for you. Watch how they move.' },
+      { at: 'door', text: 'Someone behind the glass is holding the door open for you. Watch how they move.' },
     ],
     goal: { carry: 'i' },
     stranger: { door: 'A', from: [9.2, 2.5], to: [12.5, 4.5], away: [12.5, 1.5] },
     solution: [['go', 8.5, 8.5], ['act'], ['go', 12.2, 8], ['wait', 1.2], ['go', 24.5, 8]],
   },
   {
-    id: 2, name: 'Late', T: 11, startCarry: 'i', exitDir: -1, at: [31, 5], way: [[53, 9], [59, 9]],
+    id: 2, name: 'Late', T: END, startCarry: 'i', exitDir: -1, at: [31, 5], way: [[53, 9], [59, 9]],
     map: [
       '######################',
       '#.......=.......#....#',
@@ -60,11 +63,11 @@ export const LEVELS: LevelDef[] = [
       '#################     ',
     ],
     sched: { K: [[0, 6]] },
-    brief: ['Noon has struck and you are still inside. You can still get out before it.', 'The shutter closes at 12:00:06, and you cannot reach it by then. Not while you go this way through time.'],
-    hint: ['Walk through the turnstile. The clock now runs backwards, so the shutter will open again.', 'Every second you spent moving forward is a second you can spend moving back.'],
+    brief: ['You made it out of the first room. You were still in the corridor when the clock struck noon.', 'The blast blew open this room\'s exit. At 12:00:15, the whole building blows up.', 'The shutter closes at 12:00:06. You can\'t reach it in time going forward.'],
+    hint: ['Walk through the turnstile. The clock now runs backwards, so the shutter will open again.', 'Need more time on the way back? Wait before entering the turnstile. Each second you wait gives you another second going back.'],
     tips: [
-      { at: 'start', text: 'The drum in the wall is a turnstile. It reverses your direction in time.' },
-      { at: 'turned', text: 'You are inverted. That is you behind the glass, a moment ago.' },
+      { at: 'start', text: 'The drum in the wall is a turnstile. Walk through it to go backwards in time.' },
+      { at: 'turned', text: 'You\'re inverted. The clock runs backwards. That\'s you behind the glass a moment ago. Get out before the clock reaches noon again or the hole from the blast will seal up.' },
     ],
     solution: [['wait', 2], ['turn', '1'], ['go', 15.2, 3.7], ['go', 21.5, 3.7]],
   },
@@ -81,16 +84,16 @@ export const LEVELS: LevelDef[] = [
       '#........=......#      ',
       '#################      ',
     ],
-    brief: ['Two doors, one after the other. Each stays open only while its plate is held.', 'You are the only one here. That has stopped being a problem.'],
-    hint: ['Stand on the plates while you are inverted. Then turn around in time, and walk through the doors while your earlier self is still standing there.', 'You will reach door A first, but by then time runs the other way for you. So hold plate B first and plate A second.', 'The case can hold a plate too. Just pick it up again before you turn around, because you cannot leave without it.'],
+    brief: ['Stand on plate A to open door A. Step off and it closes. Plate B works the same way for door B.', 'Use the turnstile to live those seconds again. Your earlier self will stand on the plates while you walk through the doors.'],
+    hint: ['Stand on the plates while you are inverted. Then turn around in time, and walk through the doors while your earlier self is still standing there.', 'You\'ll reach door A first on the way out. The clock runs the other way now, so stand on B first, then A.', 'The case can hold a plate too. Pick it up before you enter the turnstile. You\'ll need it to leave.'],
     tips: [
-      { at: 'start', text: 'You came in inverted, so the clock runs back from noon. Hold Shift to speed up time. Hold Z to undo.' },
+      { at: 'start', text: 'You start inverted. Hold Shift to speed up time. Hold Z to undo.' },
     ],
-    late: 'The clock struck twelve and you were still inside. Look at when each plate was held.',
+    late: 'At noon the way out collapsed. Look at when each plate was held.',
     solution: [['go', 6.5, 3.5], ['until', 7.5], ['go', 3.5, 3.5], ['until', 3], ['turn', '1'], ['go', 15.2, 4], ['until', 4.5], ['go', 18, 4], ['until', 8.5], ['go', 22.5, 4]],
   },
   {
-    id: 4, name: 'Credit', T: 11, startCarry: 'i', due: { A: [3, 6] }, exitDir: -1, at: [88, 3], way: [[108, 11], [108, 17]],
+    id: 4, name: 'Credit', T: END, startCarry: 'i', due: { A: [3, 6] }, exitDir: -1, at: [88, 3], way: [[108, 11], [108, 17]],
     map: [
       '#######################',
       '#.........#.....#.....#',
@@ -101,12 +104,12 @@ export const LEVELS: LevelDef[] = [
       '#.........#.....#.=...#',
       '###################EE##',
     ],
-    brief: ['The plate that opens this door is on the far side of it.', 'At 12:00:03 it opens anyway, and there is nobody else here.'],
-    hint: ['Go through while the door is open. The one who holds it is you, later. The strip below shows the seconds you owe.', 'Go through the turnstile, get to plate A before the clock is back at 12:00:06, and stay until 12:00:03. The way to the plate is longer than it looks, so give yourself a few seconds beyond the door before you turn around.'],
+    brief: ['Door A opens at 12:00:03. Its plate is on the other side.', 'Go through when it opens. After you use the turnstile, you\'ll hold the door open for your earlier self.'],
+    hint: ['Go through door A while it\'s open. After the turnstile, stand on plate A for the whole time marked “Owed” on the strip.', 'Wait a few seconds past the door before entering the turnstile. You need time to reach plate A before the clock runs back to 12:00:06. Stay until 12:00:03.'],
     tips: [
-      { at: 'start', text: 'The strip below shows when the door is open.' },
-      { at: 'debt', text: 'Nobody is on that plate yet. It will be you, later. The flashing bar on the strip shows when you must stand there.' },
-      { at: 'turned', text: 'Be on plate A for all of the flashing bar. Stay longer if you like, but never less.' },
+      { at: 'start', text: 'The strip below shows when door A opens and closes.' },
+      { at: 'debt', text: '“Owed” means you still have to hold the plate for the seconds the door was open. The flashing bar marks those seconds.' },
+      { at: 'turned', text: 'Stand on plate A from 12:00:06 back to 12:00:03. You can stay longer.' },
     ],
     solution: [['go', 9.3, 4], ['until', 3.2], ['go', 14, 4], ['wait', 3], ['turn', '1'], ['go', 20.5, 4.5], ['until', 2.8], ['go', 19.5, 7.5]],
   },
@@ -122,17 +125,17 @@ export const LEVELS: LevelDef[] = [
       '#.........#......#.......#',
       '##########################',
     ],
-    brief: ['This door needs both plates held at once. There is only one of you on the way out.', 'But you are not empty-handed.'],
-    hint: ['The case is heavy enough to hold a plate. Put it on one, and stand on the other.', 'Whatever you carry through a turnstile turns around with you, and you can only lift what moves in your direction. So keep the case until you are on the other side, and take it with you when you leave.'],
+    brief: ['Door A needs both plates held down at once. Both are beyond the turnstile.', 'Go through door A first. After you use the turnstile, hold both plates down for your earlier self.', 'The case is heavy enough to hold one plate down.'],
+    hint: ['The case is heavy enough to hold a plate. Put it on one, and stand on the other.', 'You can only pick up a case moving through time in your direction. Carry it through the turnstile, then use it on a plate. Take it with you when you leave.'],
     tips: [
-      { at: 'start', text: 'Drag the strip below to look at another moment. Time waits while you do.' },
-      { at: 'turned', text: 'The case turned around with you. You can put it down and pick it up again.' },
+      { at: 'start', text: 'Drag the strip below to see another moment. The game pauses while you look.' },
+      { at: 'turned', text: 'Leave the case on one plate while you stand on the other. Pick it up again before you leave the room.' },
     ],
-    late: 'The clock struck twelve and you were still inside. Look for a shorter way from the plates to the door.',
+    late: 'At noon the way out collapsed. Look for a shorter way from the plates to the door.',
     solution: [['go', 18.7, 4], ['until', 9.8], ['go', 13.5, 3.5], ['until', 4.5], ['turn', '1'], ['go', 7.5, 5.5], ['act'], ['go', 7.5, 2.5], ['until', 10], ['go', 7.2, 4.9], ['act'], ['go', 0.5, 4.2]],
   },
   {
-    id: 6, name: 'Watchman', T: 22, startCarry: 'i', exitDir: -1, at: [50, 17], way: [[50, 21], [30, 21], [30, 25]],
+    id: 6, name: 'Watchman', T: END, startCarry: 'i', exitDir: -1, at: [50, 17], way: [[50, 21], [30, 21], [30, 25]],
     map: [
       '#############################',
       '#  #................=.......#',
@@ -146,9 +149,9 @@ export const LEVELS: LevelDef[] = [
     ],
     sched: { K: [[0, 3]] },
     sentries: [{ path: [[5.5, 4], [18.5, 4], [18.5, 7.3], [18.5, 4], [5.5, 4]], speed: 1.6, pause: .7, range: 8, half: .6 }],
-    brief: ['The watchman walks this corridor to the end, looks into the alcove, and walks back.', 'The shutter behind him closes at 12:00:03.'],
-    hint: ['Inverted, he walks his round backwards, and his back is not where you expect it. Look at which way he faces, not at which way he moves.', 'Turn around in time while he is walking into the alcove, then run past it and down the corridor. If you turn around much later, stand behind a column until he has backed past you.'],
-    tips: [{ at: 'start', text: 'He cannot see through a wall, a column, or the back of his own head.' }],
+    brief: ['The building is about to come down. The watchman is still on his rounds.', 'He walks to the end of the corridor, looks into the alcove and walks back. Stay out of sight.', 'The shutter behind him closes at 12:00:03.'],
+    hint: ['When you\'re inverted, the watchman walks backwards. Watch which way he faces. He can still see straight ahead.', 'Use the turnstile just as the watchman enters the alcove. He\'ll walk backwards out of your way. Run past the alcove and down the corridor to the shutter.'],
+    tips: [{ at: 'start', text: 'The watchman can\'t see behind him or through walls or columns.' }],
     solution: [['until', 8.5], ['turn', '1'], ['go', 4.6, 3.7], ['until', 2.9], ['go', 0.5, 3.7]],
   },
   {
@@ -165,13 +168,13 @@ export const LEVELS: LevelDef[] = [
       'E......#     #......=.....#',
       '########     ##############',
     ],
-    brief: ['The bridges hold one crossing. They break behind you.', 'Behind you depends on which way you are going.'],
-    hint: ['You can walk to plate A right now, over both bridges. But then both are broken at every earlier moment, and you are stranded there. Let somebody else hold it, later.', 'Go through door A while it is open. Wait as long as you can beyond it before you turn around, so you have time to cross the other bridge and reach the plate before the door opens.'],
+    brief: ['The bridges hold one crossing. They break behind you.', 'You\'re inverted. Cross a bridge now and it will be broken at every earlier time on the clock.'],
+    hint: ['Cross both bridges to reach plate A now and you\'ll be stranded. Leave the plate for your next trip through the room.', 'Go through door A while it\'s open. Wait as long as you can before entering the turnstile. You\'ll need time to cross the other bridge and reach the plate before the door opens.'],
     tips: [{ at: 'turned', text: 'A bridge you cross now will be broken at every later moment.' }],
     solution: [['go', 19.3, 3], ['go', 22.5, 3.5], ['until', 2], ['turn', '1'], ['go', 14.5, 6.5], ['go', 5.5, 6.5], ['go', 3.5, 5.5], ['until', 13], ['go', .5, 7.9]],
   },
   {
-    id: 8, name: 'Demolition', T: 16, startCarry: 'i', exitDir: -1, blast: 7, at: [-11, 29], way: [[-11, 36], [-17, 36]],
+    id: 8, name: 'Demolition', T: END, startCarry: 'i', exitDir: -1, blast: 7, at: [-11, 29], way: [[-11, 36], [-17, 36]],
     map: [
       '#######YY#############',
       '#..#....S.#..........#',
@@ -183,11 +186,11 @@ export const LEVELS: LevelDef[] = [
       'E..A......#..........#',
       '######################',
     ],
-    brief: ['At 12:00:07 the wall comes down. The turnstile is behind it.', 'Get back through before the wall goes back up.'],
-    hint: ['The wall only has a hole in it after 12:00:07. Inverted, you must be through before the clock runs back that far. So wait a few seconds behind the wall before you turn around.', 'You have seven seconds before the blast. Spend some of them on plate A, but get away from the wall in time. You will need that door later, which is to say earlier.'],
+    brief: ['The charges on the inner wall go off at 12:00:07, seven seconds after the first blast. The turnstile is behind that wall.', 'After you invert, cross back through the gap before the wall goes back up.'],
+    hint: ['The wall only has a hole in it after 12:00:07. Inverted, you must be through before the clock runs back that far. So wait a few seconds behind the wall before you turn around.', 'You have seven seconds before the second blast. Spend some on plate A to open the door for your return trip. Move clear of the wall before it blows.'],
     tips: [
       { at: 'start', text: 'Keep clear of the wall when the clock reads 12:00:07, whichever way you are going.' },
-      { at: 'turned', text: 'Give your earlier self room to pass. Nobody touched you when you lived those seconds, and that cannot change.' },
+      { at: 'turned', text: 'Give your earlier self room to pass. You can\'t touch each other.' },
     ],
     solution: [['go', 8.5, 6.5], ['until', 5], ['go', 6.5, 4.5], ['until', 7.4], ['go', 14, 4.5], ['until', 14], ['turn', '1'], ['go', 12, 6.2], ['go', 9.5, 5.5], ['go', 5, 6.5], ['until', 3.5], ['go', .5, 6.9]],
   },
@@ -203,17 +206,17 @@ export const LEVELS: LevelDef[] = [
       '#....############....#',
       '######################',
     ],
-    brief: ['The way out is right behind that glass.', 'The belts run one way, for now.'],
-    hint: ['To stay on a plate that lies on a belt, run against the belt.', 'Door B opens by itself, so one of you holds its plate in those seconds. That has to be the one who is on the way out.', 'On your way to the turnstile, stay on plate A for two or three seconds. That is how long you will need to reach door A from the other side.'],
+    brief: ['The way out is just behind the glass. The plates are on moving belts.', 'A belt will carry you off a plate even if you stand still.'],
+    hint: ['To stay on a plate that lies on a belt, run against the belt.', 'When you see door B open on its own, check the time. On your way out, you\'ll need to hold plate B for those same seconds.', 'On your way to the turnstile, stay on plate A for two or three seconds. That is how long you will need to reach door A from the other side.'],
     tips: [
       { at: 'start', text: 'The arrows show where a belt will carry you.' },
-      { at: 'turned', text: 'The belts have turned around with you.' },
+      { at: 'turned', text: 'Watch the arrows. The belts now run the other way.' },
     ],
-    late: 'The clock struck twelve and you were still inside. Look at how long each plate was held.',
+    late: 'At noon the way out collapsed. Look at how long each plate was held.',
     solution: [['go', 17.6, 5], ['until', 12.8], ['hold', 7.5, 4.5, 5.5], ['go', 3.5, 5.3], ['turn', '1'], ['go', 14.5, 2], ['hold', 15.5, 1.5, 13], ['go', 19, .5]],
   },
   {
-    id: 10, name: 'Dead drop', T: 14, startCarry: 'i', exitDir: -1, at: [-40, 18], way: [[-40, 24], [-44, 24], [-44, 13], [-23, 13], [-23, 10]],
+    id: 10, name: 'Dead drop', T: END, startCarry: 'i', exitDir: -1, at: [-40, 18], way: [[-40, 24], [-44, 24], [-44, 13], [-23, 13], [-23, 10]],
     map: [
       '############################',
       '#......#..........#........#',
@@ -226,14 +229,14 @@ export const LEVELS: LevelDef[] = [
       '#......#..........#........#',
       '############YY##############',
     ],
-    sched: { K: [[8, 14]] }, schedName: { K: 'vault open' },
-    brief: ['They want the case on that plinth at 12:00:00, the moment you came in with it.', 'The turnstile is in the vault, and the vault opens at 12:00:08.'],
-    hint: ['Something put down by an inverted hand has always been there. Carry the case to the plinth while inverted.', 'Door A needs both of its plates held while you walk through it inverted. So hold them before you go to the vault: the case on one, you on the other.', 'Take the case with you when you leave the plates. For a while there will be two of it: one on the plate, and one in the hand of the one who walks past.'],
+    sched: { K: [[8, END]] }, schedName: { K: 'vault open' },
+    brief: ['To unlock the way out, put the case on the plinth and leave without it. The plinth sends it to the next vault.', 'The case must be there at 12:00:00, the moment you walked in with it.', 'The turnstile is inside this room\'s vault. The vault opens at 12:00:08.'],
+    hint: ['Carry the case to the plinth while inverted. Once you put it down, it stays there as the clock runs back to noon.', 'Door A needs both plates held while you walk through it inverted. Before you go to the vault, put the case on one and stand on the other.', 'Take the case with you when you leave the plates. For a few seconds you\'ll see it twice, on the plate and in your hand as you walk past.'],
     goal: { placeAtStart: 'i' },
     solution: [['go', 14.5, 7.5], ['act'], ['go', 14.5, 3.5], ['until', 6], ['go', 14.7, 6.9], ['act'], ['go', 17, 6.5], ['until', 8.2], ['go', 21.3, 6.4], ['until', 11], ['turn', '1'], ['go', 20.5, 5.4], ['go', 4.4, 5.5], ['act'], ['go', .5, 6.2]],
   },
   {
-    id: 11, name: 'Pincer', T: 43, noon: 26, due: { A: [36, 39] }, startDir: -1, exitDir: -1, itemDir: -1, at: [-36, -3], way: [[-24, -3], [-24, -7], [12, -7], [12, 0]],
+    id: 11, name: 'Pincer', T: 26 + END, noon: 26, due: { A: [36, 39] }, startDir: -1, exitDir: -1, itemDir: -1, at: [-36, -3], way: [[-24, -3], [-24, -7], [12, -7], [12, 0]],
     map: [
       '          #EE#               ',
       '###########JJ################',
@@ -249,9 +252,9 @@ export const LEVELS: LevelDef[] = [
       '#.......#.........#.........#',
       '############YY###############',
     ],
-    sched: { K: [[0, 14]], J: [[28, 43]] }, schedName: { K: 'vault open', J: 'way out open' },
-    brief: ['They took the case from the plinth and locked it in here. Take it back.', 'Going backwards, the vault opens at 11:59:48. The way out closes at 12:00:02, on the other side of noon.', 'None of you can be late.'],
-    hint: ['Take the case and turn around in time. Let the clock run past noon, get into the left rooms and turn around again there. Then leave before the clock is back at 12:00:02.', 'Your second self can hold plate B for your third, and your third self can hold plate A for your second.', 'Stay on plate B until about 12:00:08, and only then go to door A. Your third self walks out through door B while the second is still on plate B.'],
+    sched: { K: [[0, 14]], J: [[28, 26 + END]] }, schedName: { K: 'vault open', J: 'way out open' },
+    brief: ['Take the case back from the vault and leave while inverted.', 'The vault opens as the clock runs back to 11:59:48. To reach the exit, go forward past noon and invert again.', 'Get out before the clock runs back to 12:00:02. That\'s when the shutter closes.'],
+    hint: ['Take the case through the turnstile in the vault. Let the clock run past noon, then use the turnstile on the left. Get out before the clock returns to 12:00:02.', 'On your second trip through the room, hold plate B for your third trip. On your third, hold plate A for your second.', 'Stay on plate B until about 12:00:08, then head for door A. That gives you time to get through door B on your final trip.'],
     goal: { carry: 'i' },
     solution: [['go', 16.9, 10], ['until', 13.9], ['go', 25.5, 10.5], ['act'], ['go', 24.5, 6.5], ['turn', '1'], ['go', 15.5, 8.5], ['until', 34], ['go', 9.6, 9.8], ['go', 5, 10], ['wait', .5], ['turn', '2'], ['go', 3.5, 4.5], ['until', 33], ['go', 12, 0.5]],
   },
@@ -271,8 +274,8 @@ export const LEVELS: LevelDef[] = [
       '#########################',
     ],
     sched: { K: [[0, 9]] },
-    brief: ['You have come full circle. This is the first room again, in the same seconds. Someone is about to walk backwards through that door, and you know how little they understand.', 'Hold the door for them. Then leave your case on the floor, where they will find it.'],
-    hint: ['Step onto plate A straight away, and stay until your first self has backed out through the door. That leaves it open behind them for your final pass.', 'Let the clock run back several seconds more after the shutter opens, then turn around again. The case has to lie where you first found it by 11:59:35, when your first self walks in. Then follow yourself out.'],
+    brief: ['The first room again. The same seconds. This time you\'re the stranger behind the glass.', 'Hold the door for your earlier self. Then leave the case on the floor where you found it.', 'You know the code by heart now. You can take it outside without the case.'],
+    hint: ['Step onto plate A right away. Stay until you see your earlier self back through the door. The door will still be open when you follow them out.', 'Let the clock run back several seconds more after the shutter opens, then turn around again. The case has to lie where you first found it by 11:59:35, when your first self walks in. Then follow yourself out.'],
     solution: [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ['turn', '1'], ['go', 4.5, 4.5], ['go', 8.5, 8.5], ['act'], ['go', 11.8, 6.5], ['until', 16], ['go', 24.5, 7.7]],
   },
 ]

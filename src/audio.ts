@@ -39,6 +39,19 @@ export class Sound {
     this.bedOn = on; const n = this.ctx!.currentTime, g = this.bed.gain
     g.cancelScheduledValues(n); g.setTargetAtTime(on ? .5 : 0, n, on ? .6 : .2)
   }
+  private low: GainNode | null = null; private lowAt = 0
+  /** A building coming down, 0 = not at all. It sounds the same in both directions. */
+  rumble(v: number) {
+    if (!this.ctx || Math.abs(v - this.lowAt) < .02 && (v || !this.lowAt)) return
+    const c = this.ctx
+    if (!this.low) {
+      const n = 4 * SR, b = c.createBuffer(1, n, SR), d = b.getChannelData(0); let a = 0, q = 0
+      for (let i = 0; i < n * 2; i++) { a += (Math.random() * 2 - 1 - a) * .02; q += (a - q) * .05; d[i % n] = i < n ? q : q * Math.min(1, (i - n) / 8000) + d[i % n] * Math.max(0, 1 - (i - n) / 8000) }      // laid over its own beginning, so it loops
+      let peak = .001; for (const x of d) peak = Math.max(peak, Math.abs(x)); for (let i = 0; i < n; i++) d[i] *= .9 / peak
+      const s = c.createBufferSource(); s.buffer = b; s.loop = true; this.low = c.createGain(); this.low.gain.value = 0; s.connect(this.low).connect(this.fx); s.start()
+    }
+    this.lowAt = v; this.low.gain.cancelScheduledValues(c.currentTime); this.low.gain.setTargetAtTime(v * .55, c.currentTime, v ? .15 : .25)
+  }
   /** No music from a tab nobody is looking at. */
   hide(h: boolean) { if (this.ctx) void (h ? this.ctx.suspend() : this.ctx.resume()) }
   setMuted(m: boolean) { this.muted = m; if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : .8, this.ctx.currentTime, .03) }
@@ -68,6 +81,7 @@ export class Sound {
       win: this.buf(3.4, t => { let s = 0;[196, 293.7, 392, 493.9, 587.3].forEach((f, i) => { const q = t - i * .09; if (q > 0) s += Math.sin(T * f * q) * Math.exp(-q * 1.5) }); return s * .17 }),
       tick: this.buf(.07, t => (Math.sin(T * 1500 * t) + low(.8) * .6) * Math.exp(-t * 95) * .5),
       noon: this.buf(4.5, t => { let s = 0;[[.5, .5, .5], [1, 1, .8], [1.19, .55, 1.2], [1.5, .4, 1.5], [2, .6, 1.8], [2.52, .3, 2.6], [3.01, .2, 3.4]].forEach(([f, a, d]) => s += Math.sin(T * 196 * f * t) * a * Math.exp(-t * d)); return s * Math.min(1, t * 400) * .22 }),      // a bell
+      alarm: this.buf(.62, t => { const f = 415 + 70 * Math.sin(Math.PI * t / .62), w = T * f * t; return (Math.sin(w) + .45 * Math.sin(3 * w) + .2 * Math.sin(5 * w)) * Math.sin(Math.PI * t / .62) ** .6 * .3 }),
       ui: this.buf(.05, t => Math.sin(T * 700 * t) * Math.exp(-t * 90) * .3),
     }
   }

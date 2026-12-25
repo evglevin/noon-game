@@ -2,9 +2,9 @@
 
 **[Play it: noongame.evgenylevin.com](https://noongame.evgenylevin.com/)**
 
-NOON is a free 3D puzzle game inspired by TENET, played in your browser with nothing to install and no account. Across
-twelve missions in one building, you must get out before noon. Walk through a turnstile to move backwards in time and help
-your earlier self hold doors.
+NOON is a free 3D puzzle game inspired by TENET. It runs in your browser with nothing to install and no account. You
+have 25 seconds to get a case containing a secret code through twelve rooms before the building blows up. Walk through a
+turnstile to live those seconds backwards and hold doors for your earlier self.
 
 ![Mission 4, seen inverted: the world is its own negative, and your earlier self is still there](docs/play.jpg)
 
@@ -45,6 +45,10 @@ The main menu also has a full screen icon (top right) and Reset progress.
   nothing overlaps and that directions and the clock carry over.
 - Mission 9's belts are a function of the clock like everything else, so they run the other way when you are inverted.
   They are a little slower than a person runs, so running against one holds you in place.
+- `src/ruin.ts` decides when and where each piece of wall falls after noon. The big explosion comes at 12:00:15 (`END`)
+  in every mission, and missions played after noon last exactly that long. The vertex shader computes each piece's
+  flight from the clock alone, so the building puts itself back together when you're inverted. Glass, doors and wall
+  stumps that still block your way stay standing.
 - `src/world.ts`, `src/view.ts`, `src/materials.ts` draw a tick. Inverted, the world is its own photographic negative.
 - `src/gait.ts` is how people move: feet are placed on the ground first and the legs solved to reach them. A pose depends
   only on what a body is doing at one moment of its life, so walking runs backwards without extra work.

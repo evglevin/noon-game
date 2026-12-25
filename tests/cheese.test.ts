@@ -8,7 +8,7 @@ const without = (id: number, ...steps: (number | [number, Cmd])[]): Cmd[] => LEV
 
 // Lazy or obvious attempts that must NOT work.
 const lazy: [number, string, Cmd[]][] = [
-  [2, 'turning around too late', without(2, [0, ['wait', 5]])],
+  [2, 'turning around too late', without(2, [0, ['wait', 9]])],
   [3, 'plates held in the order you pass the doors', [['go', 3.5, 3.5], ['until', 7.5], ['go', 6.5, 3.5], ['until', 3], ['turn', '1'], ['go', 15.2, 4], ['go', 18, 4], ['go', 22.5, 4]]],
   [3, 'only the first door', without(3, 0, 1)],
   [3, 'staying too long on the first plate', without(3, [1, ['until', 4]], [3, ['until', 2]])],
@@ -21,7 +21,7 @@ const lazy: [number, string, Cmd[]][] = [
   [5, 'fetching the case too soon', without(5, [8, ['until', 9]])],
   [8, 'leaving the case on the plate', without(8, [1, ['act']])],
   [6, 'inverting before he has passed', without(6, [0, ['until', 4.5]])],
-  [6, 'waiting until he has gone, and running', without(6, [0, ['until', 17]])],
+  [6, 'waiting until he has gone, and running', without(6, [0, ['until', 13]])],
   [6, 'waiting until he looks out of the alcove', without(6, [0, ['until', 11]])],
   [7, 'the same bridge twice', without(7, [4, ['go', 13.6, 2.5]], [5, ['go', 5.5, 2.5]])],
   [7, 'turning around too soon', without(7, [2, ['until', 6]])],

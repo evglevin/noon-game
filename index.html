@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NOON: Free 3D Time-Inversion Puzzle Game in Your Browser</title>
-<meta name="description" content="A free 3D puzzle game in your browser, inspired by TENET. Reverse time at a turnstile and help your earlier self hold doors to get out before noon.">
+<title>NOON | A free 3D time inversion puzzle game</title>
+<meta name="description" content="Get a secret code out of a building set to blow in 25 seconds. Reverse time and work with your earlier self in NOON, a free 3D browser puzzle inspired by TENET.">
 <link rel="canonical" href="https://noongame.evgenylevin.com/">
 <meta name="theme-color" content="#f2a71b">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NOON">
 <meta property="og:url" content="https://noongame.evgenylevin.com/">
-<meta property="og:title" content="NOON: A 3D puzzle game where you move backwards in time">
-<meta property="og:description" content="Some doors open before anyone holds them. Reverse time to make that true. Inspired by TENET.">
+<meta property="og:title" content="NOON | Twelve rooms in 25 seconds">
+<meta property="og:description" content="The building blows up at noon. Walk through a turnstile and watch it put itself back together. A free 3D puzzle game for your browser.">
 <meta property="og:image" content="https://noongame.evgenylevin.com/og.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -20,12 +20,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "NOON", "url": "https://noongame.evgenylevin.com/", "description": "A free 3D puzzle game in your browser, inspired by TENET. Reverse time at a turnstile and help your earlier self hold doors to get out before noon.", "image": "https://noongame.evgenylevin.com/og.jpg", "genre": "Puzzle", "gamePlatform": "Web browser", "applicationCategory": "GameApplication", "operatingSystem": "Any", "playMode": "SinglePlayer", "inLanguage": "en", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "NOON", "url": "https://noongame.evgenylevin.com/", "description": "Get a secret code out of a building set to blow in 25 seconds. Reverse time and work with your earlier self in NOON, a free 3D browser puzzle inspired by TENET.", "image": "https://noongame.evgenylevin.com/og.jpg", "genre": "Puzzle", "gamePlatform": "Web browser", "applicationCategory": "GameApplication", "operatingSystem": "Any", "playMode": "SinglePlayer", "inLanguage": "en", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
 </head>
 <body>
-<noscript><p style="position:fixed;inset:0;z-index:9;margin:0;padding:15vh max(24px,50vw - 300px);background:#f2a71b;color:#2b1633;font:18px/1.6 sans-serif">NOON is a free 3D puzzle game about time inversion, inspired by TENET. Twelve missions take place in one building within a minute of 12:00, and you must get out before noon. At a turnstile, the clock runs backwards and the sunlit world becomes its negative. Your earlier self is still there, so you stand on plates to hold doors for each other. Some doors open before anyone holds them, and you make that true later. Enable JavaScript to play in your browser.</p></noscript>
+<noscript><p style="position:fixed;inset:0;z-index:9;margin:0;padding:15vh max(24px,50vw - 300px);background:#f2a71b;color:#2b1633;font:18px/1.6 sans-serif">NOON is a free 3D puzzle game inspired by TENET. You have 25 seconds to get a case through twelve rooms before the building blows up. Walk through a turnstile to move backwards in time. Your earlier self is still there, so you can hold doors for each other. Please enable JavaScript to play.</p></noscript>
 <canvas id="gl"></canvas>
 <div id="labels" aria-hidden="true"></div>
 
@@ -40,7 +40,6 @@
   <button id="o-sound" title="Turn sound off (M)" aria-label="Turn sound off"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M3 9.5H7L12 5V19L7 14.5H3Z"/><path class="on" d="M15.5 9A4.2 4.2 0 0 1 15.5 15M18 6A8.5 8.5 0 0 1 18 18"/><path class="mute" d="M16 9.5L21 14.5M21 9.5L16 14.5"/></svg></button>
   <button id="o-full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="out" d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/><path class="in" d="M9 4V9H4M20 9H15V4M15 20V15H20M4 15H9V20"/></svg></button>
   <div id="about">
-    <p>Get out of the building before noon. You can move backwards in time. Your earlier self is still there, so help each other.</p>
     <div id="opts">
       <button id="o-reset">Reset progress</button>
       <span id="o-ask" role="group" aria-label="Reset progress" hidden><span>Erase all progress?</span><button id="o-no">Keep</button><button id="o-yes">Erase</button></span>

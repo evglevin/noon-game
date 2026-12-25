@@ -3,15 +3,15 @@
 import * as THREE from 'three'
 import { LEVELS } from './levels'
 import { corridor, type Point } from './ring'
+import { END, hash } from './ruin'
 import { Sim } from './sim'
 import { Bake, sundial } from './world'
 
-const hash = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s) }
 const ROOMS = LEVELS.slice(0, 11), roomOf = (id: number) => id === 12 ? 0 : id - 1
 
 export class Building {
   root = new THREE.Group()
-  private rooms: THREE.Group[] = []
+  private rooms: THREE.Group[] = []; private tower: THREE.Group
   constructor() {
     const taken = new Set<string>(), ways = [...ROOMS.map(L => corridor(L.way!)), corridor([[-5, 8], [0, 8]])]
     for (const w of ways) for (const p of [...w.floor, ...w.walls]) taken.add(String(p))
@@ -21,12 +21,13 @@ export class Building {
     for (const w of ways) {
       const b = new Bake()
       for (const [x, z] of w.floor) b.tile(x + .5, z + .5)
-      for (const [x, z] of w.walls) if (!inRoom(x, z)) { b.tile(x + .5, z + .5, false); b.wall(x + .5, z + .5) }
+      const solid = new Set([...w.floor, ...w.walls].map(String))
+      for (const [x, z] of w.walls) if (!inRoom(x, z)) { b.tile(x + .5, z + .5, false); b.slump(x + .5, z + .5, (a, c) => !solid.has(String([x + a, z + c])) && !inRoom(x + a, z + c)) }
       this.root.add(b.group())
     }
     // one tower for the whole building, behind the room where everything begins and ends
     const W = ROOMS[0].map[0].length, spots = [.2, .35, .7, .85, .5].flatMap(k => [[W * k, -2.8], [W * k, -4]] as Point[]), at = spots.find(([x, z]) => free(x, z, 1.3)) ?? spots[0]
-    const tower = new Bake(); tower.add('gnomon', 0, 0); const g = tower.group(), dial = sundial(); g.position.set(at[0], -1.12, at[1]); dial.position.set(at[0], -1.105, at[1]); this.root.add(g, dial)
+    const tower = new Bake(); tower.add('gnomon', 0, 0); const g = this.tower = tower.group(), dial = sundial(); g.position.set(at[0], -1.12, at[1]); dial.position.set(at[0], -1.105, at[1]); this.root.add(g, dial)
     ROOMS.forEach((L, i) => {
       const s = new Sim(L), b = new Bake(); b.room(s, true)
       const g = b.group(); g.position.set(L.at[0], 0, L.at[1]); this.rooms.push(g); this.root.add(g)
@@ -39,6 +40,11 @@ export class Building {
       }
       this.root.add(t.group())
     })
+  }
+  /** The tower holds out until the end, then keels over, away from the first room. */
+  draw(s: number) {
+    const t = Math.max(0, s - END - .35), a = Math.min(Math.PI / 2 - .04, .012 * (Math.cosh(t * 2.1) - 1)), hit = Math.max(0, t - 2.65)
+    this.tower.rotation.set(-a, 0, a * .35, 'YXZ'); this.tower.position.y = -1.12 + Math.sin(a) * .55 + (hit > 0 ? .1 * Math.abs(Math.sin(hit * 9)) * Math.exp(-hit * 4) : 0)
   }
   /** Stand room `id` at the origin; it and `also` are drawn by their own stages. */
   anchor(id: number, also = 0) {

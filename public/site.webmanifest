@@ -1,7 +1,7 @@
 {
   "name": "NOON",
   "short_name": "NOON",
-  "description": "A free 3D puzzle game in your browser, inspired by TENET. Reverse time at a turnstile and help your earlier self hold doors to get out before noon.",
+  "description": "Get a secret code out of a building set to blow in 25 seconds. Reverse time and work with your earlier self in NOON, a free 3D browser puzzle inspired by TENET.",
   "start_url": "/",
   "display": "fullscreen",
   "background_color": "#f2a71b",

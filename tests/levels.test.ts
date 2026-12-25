@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { LEVELS, GHOST_OFFSET } from '../src/levels'
 import { runBot } from '../src/bot'
+import { END } from '../src/ruin'
 import { Sim, HZ, clock, type Frame } from '../src/sim'
 
 const ghost = (): Frame[] => runBot(LEVELS[0]).frames.map(f => ({ ...f, t: f.t + GHOST_OFFSET * HZ }))
@@ -47,7 +48,7 @@ describe('time', () => {
     expect([...new Set(met)]).toEqual([1, -1])
   })
   it('every time named in the texts is real', () => {
-    const real = (L: typeof LEVELS[number]) => [0, ...(L.blast ? [L.blast] : []), ...Object.values(L.sched ?? {}).flat(2), ...Object.values(L.due ?? {}).flat(), ...L.solution.filter(c => c[0] === 'until').map(c => c[1] as number)].map(t => clock(t * HZ, new Sim(L).noon))
+    const real = (L: typeof LEVELS[number]) => [0, ...(L.blast ? [L.blast] : []), ...Object.values(L.sched ?? {}).flat(2), ...Object.values(L.due ?? {}).flat(), ...L.solution.filter(c => c[0] === 'until').map(c => c[1] as number)].map(t => clock(t * HZ, new Sim(L).noon)).concat(clock(END * HZ, 0))
     for (const L of LEVELS) for (const w of [...L.brief, ...L.hint, ...(L.tips ?? []).map(t => t.text)].join(' ').match(/\d+:\d\d:\d\d/g) ?? []) expect(real(L), `${L.name}: ${w}`).toContain(w)
   })
 })

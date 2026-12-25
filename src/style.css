@@ -120,3 +120,7 @@ body.over #touch, body.shown #b-hint { display: none }
 body { --sky: #f2a71b } body.inv { --sky: #0d58e4 }
 /* haze behind the logo, so that no wall or stone runs through it */
 #menu::before { content: ''; position: absolute; inset: 0 0 auto; height: 52%; background: linear-gradient(var(--sky) 30%, transparent) }
+/* a tip never lies over the person it talks to */
+@media (min-width: 901px) and (min-height: 501px) { #hud.moving #tip.up { bottom: auto; top: 158px } }
+/* on a phone the card shares the screen with the room it is about */
+@media (max-width: 600px) { #intro { padding: 12px 16px 14px } #intro h2 { font-size: 42px; margin-bottom: 7px } #intro p { font-size: 15px; line-height: 1.33 } #intro #i-tip { margin-top: 10px } }

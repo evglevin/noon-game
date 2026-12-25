@@ -248,9 +248,9 @@ export class Sim {
     if (all && i >= 0 && (g?.carry || this.carry !== i)) out.push({ ok: this.carry === i, text: 'Carry the case', no: 'You cannot leave without the case.' })
     if (g?.placeAtStart) {
       const i = this.itemAt(g.placeAtStart)
-      out.push({ ok: this.rests.some(r => r.item === i && near(r.x, r.z, this.pedestal!, .7) && this.restHere(r, 0)), text: `Case on the plinth at ${clock(0, this.noon)}`, no: `The case was not on the plinth at ${clock(0, this.noon)}.` })
+      out.push({ ok: this.rests.some(r => r.item === i && near(r.x, r.z, this.pedestal!, .7) && this.restHere(r, 0)), text: `Case on the plinth at ${clock(0, this.noon)}`, no: `The lock only opens if the case was on the plinth at ${clock(0, this.noon)}.` })
     }
-    if (this.L.handoff) out.push({ ok: this.handoffDone(), text: `Leave the case where you first found it, by ${this.firstIn()}`, no: `Your first self walked in at ${this.firstIn()} and saw the case lying there. It has to be in place by then.` })
+    if (this.L.handoff) out.push({ ok: this.handoffDone(), text: `Leave the case where you first found it, by ${this.firstIn()}`, no: `Your earlier self saw the case on the floor at ${this.firstIn()}. It has to be there by then.` })
     return out
   }
   private firstIn() { return clock(this.ghosts[0]?.from ?? 0, this.noon) }
@@ -375,7 +375,7 @@ export class Sim {
     }
     const r = this.carry < 0 && this.nearRest()
     if (r) {
-      if (r.dir !== this.dir) return { label: 'This case moves the other way through time', ok: false }
+      if (r.dir !== this.dir) return { label: 'You can only pick up a case moving through time in your direction.', ok: false }
       if (r.b !== null) return { label: `Your earlier self takes this case at ${clock(r.b, this.noon)}`, ok: false }
       return { label: 'Pick up the case', ok: true }
     }
@@ -456,7 +456,7 @@ export class Sim {
     const o = this.owed[0]
     if (o) {
       const D = this.doors[o.door], q = this.owedSpan(o), p = plates(D)
-      return q.one ? `Door ${D.id} was open at ${q.text}. Somebody has to hold ${p} at that moment.` : `Door ${D.id} was open from ${q.text}. Somebody has to hold ${p} all that time.`
+      return q.one ? `Door ${D.id} was open at ${q.text}. Hold ${p} at that moment.` : `Door ${D.id} was open from ${q.text}. Hold ${p} for that entire time.`
     }
     return ''
   }
