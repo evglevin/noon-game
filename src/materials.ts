@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { END } from './ruin'
 
 export const RED = new THREE.Color('#e8301c'), CYAN = new THREE.Color('#00c3dd'), DEBT = new THREE.Color('#ff2f8e'), INK = new THREE.Color('#2b1633')
 export const dirColor = (d: number) => d === 1 ? RED : CYAN
@@ -39,11 +38,11 @@ export function world<T extends THREE.Material>(m: T): T {
   return m
 }
 
-/** Seconds since noon, for everything that falls apart (see `when` in ruin.ts). Up to noon nothing has moved. */
+/** Seconds since noon, for everything that falls apart (see ruin.ts). */
 export const ruin = { uFall: { value: 0 } }
 const FALLS = `
 attribute vec3 aC; attribute vec4 aD; attribute vec3 aS; uniform float uFall;
-float airborne(){ float s = uFall - (aD.w < 1. ? aD.w * ${END}. : ${END}. + aD.w - 1.); if (s <= 0.) return 0.; float l = (aS.x + sqrt(max(0., aS.x * aS.x - 26. * aD.y))) / 13.; return min(s, l) / max(l, .001); }
+float airborne(){ float s = uFall - aD.w; if (s <= 0.) return 0.; float l = (aS.x + sqrt(max(0., aS.x * aS.x - 26. * aD.y))) / 13.; return min(s, l) / max(l, .001); }
 mat3 tumble(float k){ float a = aS.y * k, c = cos(a), s = sin(a), d = 1. - c; vec3 u = vec3(cos(aS.z), 0., sin(aS.z));
   return mat3(c + u.x * u.x * d, u.z * s, u.x * u.z * d, -u.z * s, c, u.x * s, u.x * u.z * d, -u.x * s, c + u.z * u.z * d); }
 vec3 fallen(vec3 p){ float k = airborne(); if (k <= 0.) return p; float l = (aS.x + sqrt(max(0., aS.x * aS.x - 26. * aD.y))) / 13., t = k * l;
@@ -52,15 +51,15 @@ function falls(sh: { uniforms: object; vertexShader: string; fragmentShader: str
   Object.assign(sh.uniforms, ruin)
   // broken stone is duller than a wall that still stands, so that in either light you can tell the way from the rubble
   if (sh.fragmentShader?.includes('#include <color_fragment>')) {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoose = aD.y < -.05 ? min(1., airborne() * 3.) : 0.;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoose = min(1., airborne() * 3.);')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), vec3(.62, .55, .55), vLoose);')
   }
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + FALLS)
     .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = tumble(airborne()) * objectNormal;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = fallen(transformed);')
 }
-const loose = new Map<THREE.Material, THREE.Material>()
-/** The same material on a geometry whose pieces come loose after noon (attributes aC, aD, aS: see Bake). */
+const loose = new WeakMap<THREE.Material, THREE.Material>()
+/** The same material on a geometry whose pieces come loose at the end (attributes aC, aD, aS: see Bake). */
 export function falling(m: THREE.Material): THREE.Material {
   let f = loose.get(m)
   if (!f) { f = m.clone(); f.onBeforeCompile = (sh, r) => { m.onBeforeCompile(sh, r); falls(sh) }; f.customProgramCacheKey = () => m.customProgramCacheKey() + '-falling'; loose.set(m, f) }
@@ -83,7 +82,6 @@ export const M = {
   bridge: world(std('#bfeaf0', .2, 0, { transparent: true, opacity: .62 })),
   glass: world(std('#8fdbe6', .1, 0, { transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false })),
   shard: world(std('#d8f6fa', .2, 0, { side: THREE.DoubleSide })),
-  hazard: world(std('#e8301c', .9)),
   dust: world(std('#fff6df', 1)),
   smoke: world(std('#ffffff', 1)),
   // people and the things that belong to people keep their own colours in either world

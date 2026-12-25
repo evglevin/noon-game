@@ -75,6 +75,7 @@ body.over #touch, body.shown #b-hint { display: none }
 #fail, #win { position: fixed; left: 0; bottom: 104px; max-width: min(560px, 88vw); background: var(--ink); color: var(--paper); padding: 26px 30px 24px }
 #fail h2, #win h2 { font-size: clamp(44px, 8vh, 80px); margin-bottom: 10px }
 #fail p, #win p { font-size: 18px }
+#win h2[hidden] ~ .keys { margin-top: 0 }
 .keys { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 18px }
 .keys button { font-weight: 700; border-bottom: 2px solid; padding: 5px 0 }
 .keys button:first-child { background: var(--me); color: #fff; border: 0; padding: 7px 16px }

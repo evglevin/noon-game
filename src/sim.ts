@@ -36,7 +36,7 @@ export interface LevelDef {
   id: number; name: string; T: number; map: string[]
   brief: string[]; hint: string[]; tips?: { at: string; text: string }[]
   due?: Record<string, [number, number]>      // when a door stands open before anybody has held its plates: whoever leaves here has to see to that
-  noon?: number     // when the clock strikes twelve, in seconds: at the end if you leave forward, at the start if you leave inverted
+  from?: number     // when you come in, in seconds, if not at the start of the strip (going forward) or at its end (inverted). You leave the way that leads back to it, before you get there
   at: [number, number]; way?: [number, number][]      // its place in the ring, see levels.ts
   startDir?: Dir; exitDir?: Dir | 0
   itemDir?: Dir     // which way through time a case lying in the room moves
@@ -47,7 +47,7 @@ export interface LevelDef {
   goal?: { carry?: string; placeAtStart?: string }
   startCarry?: string
   stranger?: { door: string; from: [number, number]; to: [number, number]; away: [number, number] }
-  handoff?: boolean; home?: [number, number]      // where the case lay in the first mission
+  again?: boolean; home?: [number, number]      // the first mission once more, with your first self in it, and where the case lay then
   late?: string     // what to say here instead of the usual words when time runs out
   solution: Cmd[]
 }
@@ -62,13 +62,12 @@ export interface Rest { item: number; x: number; z: number; dir: Dir; a: number;
 export interface Cross { b: number; dir: Dir; tau0: number; tau1: number; lo: number; hi: number; end: number; done: boolean }
 export interface Debt { door: number; t0: number; t1: number; dir: Dir; need: number; paid: number; lo: number; hi: number }      // `dir` = of whoever walks through; lo..hi is the part that has to be held
 export type FailCode = 'contact' | 'seen' | 'end' | 'far' | 'blast' | 'crush' | 'bridge' | 'fall' | 'door' | 'plate'
-export interface SentryState { x: number; z: number; h: number; step: number }
-export const WATCH = 1.1      // the watchman is this much bigger than an agent, and so are his steps
+export interface SentryState { x: number; z: number; h: number; step: number }      // `step`: strides walked, or for a robot metres rolled
 
 export const EXPOSE = 20
 
 export class Sim {
-  L: LevelDef; N: number; noon: number; W: number; H: number; map: string[]
+  L: LevelDef; N: number; noon: number; gate: number; W: number; H: number; map: string[]
   doors: Door[] = []; gates: Gate[] = []; items: Item[] = []; bridges: [number, number][][] = []
   exits: [number, number][] = []; pedestal: [number, number] | null = null; blastTiles: [number, number][] = []
   sentryTab: SentryState[][] = []
@@ -82,7 +81,6 @@ export class Sim {
   crosses: Cross[] = []
   rides: { tau: number; gate: number; sx: number; sz: number; side: number; t: number }[] = []
   strange: SentryState[] = []
-  handoffTick = -1; handoffTau = 0; handoffAt: [number, number] = [0, 0]
   private unheld = 0; private slip = 0; private drift = 0
 
   t: number; dir: Dir; x: number; z: number; h = 0; vx = 0; vz = 0; steps = 0
@@ -96,12 +94,12 @@ export class Sim {
   constructor(L: LevelDef, ghost?: Frame[]) {
     this.L = L
     this.map = L.map; this.H = L.map.length; this.W = Math.max(...L.map.map(r => r.length))
-    this.N = L.T * HZ; this.noon = (L.noon ?? (L.exitDir === -1 ? 0 : L.T)) * HZ
+    this.N = this.noon = L.T * HZ; this.gate = (L.from ?? (L.exitDir === -1 ? 0 : L.T)) * HZ      // the building blows up at the end of the strip, and a way out that is only open to the inverted opens at `gate`
     this.byTick = Array.from({ length: this.N + 1 }, () => [])
     this.parse()
     this.sentryTab = (L.sentries ?? []).map(s => sentryTable(s, this.N))
     this.dir = L.startDir ?? 1
-    this.t = this.dir === 1 && this.noon === this.N ? 0 : this.noon      // on the stroke of noon, except the very first time
+    this.t = this.dir === 1 && this.gate === this.N ? 0 : this.gate
     this.x = this.start[0]; this.z = this.start[1]
     const d = this.wayIn(); this.h = Math.atan2(d[0], d[1])
     if (L.startCarry) this.carry = this.items.findIndex(i => i.id === L.startCarry)
@@ -113,8 +111,12 @@ export class Sim {
       const fr = ghost.map((f, i) => ({ ...f, tau: -1e6 + i }))
       this.ghosts.push({ dir: 1, from: fr[0].t, frames: fr })
       for (const f of fr) this.byTick[f.t]?.push(f)
-      const p = fr.find(f => f.carry >= 0)
-      if (p) { this.handoffTick = p.t; this.handoffTau = p.tau; this.handoffAt = L.home ?? [p.x, p.z] }
+      // the case your first self finds lies there already, and lies wherever they put it down after that. It is the one in your own hand, only earlier
+      fr.forEach((f, i) => {
+        if (f.carry >= 0 || (i && fr[i - 1].carry < 0)) return
+        const p = fr.slice(i).find(q => q.carry >= 0), [x, z] = i ? [f.x, f.z] : L.home ?? [f.x, f.z]
+        this.rests.push({ item: 0, x, z, dir: 1, a: i ? f.t : 0, b: p?.t ?? null, tau: i ? f.tau : -1e6, tauEnd: p?.tau ?? Infinity })
+      })
     }
     if (L.stranger) this.strange[0] = { x: L.stranger.from[0], z: L.stranger.from[1], h: 0, step: 0 }
     this.push()
@@ -244,17 +246,14 @@ export class Sim {
   goalState(): { ok: boolean; text: string; no: string }[] {      // `no` is said at the way out
     const g = this.L.goal, out: { ok: boolean; text: string; no: string }[] = []
     // the case never stays behind, unless leaving it is what you came for. It is only worth a line in the list when it is not in your hand
-    const all = !g?.placeAtStart && !this.L.handoff, i = this.itemAt(g?.carry ?? this.L.startCarry ?? '')
+    const all = !g?.placeAtStart, i = this.itemAt(g?.carry ?? this.L.startCarry ?? '')
     if (all && i >= 0 && (g?.carry || this.carry !== i)) out.push({ ok: this.carry === i, text: 'Carry the case', no: 'You cannot leave without the case.' })
     if (g?.placeAtStart) {
       const i = this.itemAt(g.placeAtStart)
       out.push({ ok: this.rests.some(r => r.item === i && near(r.x, r.z, this.pedestal!, .7) && this.restHere(r, 0)), text: `Case on the plinth at ${clock(0, this.noon)}`, no: `The lock only opens if the case was on the plinth at ${clock(0, this.noon)}.` })
     }
-    if (this.L.handoff) out.push({ ok: this.handoffDone(), text: `Leave the case where you first found it, by ${this.firstIn()}`, no: `Your earlier self saw the case on the floor at ${this.firstIn()}. It has to be there by then.` })
     return out
   }
-  private firstIn() { return clock(this.ghosts[0]?.from ?? 0, this.noon) }
-  handoffDone() { return this.rests.some(r => r.dir === 1 && r.b === this.handoffTick && this.restHere(r, this.handoffTick - 1)) }
 
   // ---- living ---------------------------------------------------------------------------
 
@@ -275,7 +274,7 @@ export class Sim {
       return
     }
     const t1 = this.t + this.dir
-    if (this.dir === this.L.exitDir && this.t === this.noon && (this.segs.length > 1 || this.frames[0].t !== this.noon)) return this.die('end')
+    if (this.dir === this.L.exitDir && this.t === this.gate && (this.segs.length > 1 || this.frames[0].t !== this.gate)) return this.die('end')
     if (t1 < 0 || t1 > this.N) return this.die('far')
     if (act) this.act()
 
@@ -371,7 +370,7 @@ export class Sim {
       const ch = this.ch(Math.floor(this.x), Math.floor(this.z))
       if (this.byPlinth()) return { label: 'Put the case on the plinth', ok: true }
       if (this.beltAt(Math.floor(this.x), Math.floor(this.z))) return { label: 'The belt would carry the case away', ok: false, quiet: true }
-      return 'abc'.includes(ch) ? { label: 'Put the case on the plate', ok: true } : { label: 'Put down the case', ok: true, quiet: !this.L.handoff }
+      return 'abc'.includes(ch) ? { label: 'Put the case on the plate', ok: true } : { label: 'Put down the case', ok: true, quiet: true }
     }
     const r = this.carry < 0 && this.nearRest()
     if (r) {
@@ -397,11 +396,7 @@ export class Sim {
     if (this.carry >= 0) {
       const c = Math.floor(this.x), r = Math.floor(this.z), ch = this.ch(c, r)
       const spot = this.byPlinth() ? this.pedestal! : 'abc'.includes(ch) ? mid([c, r]) : [this.x, this.z]
-      const R0: Rest = { item: this.carry, x: spot[0], z: spot[1], dir: this.dir, a: this.t, b: null, tau, tauEnd: Infinity }
-      if (this.L.handoff && this.dir === 1 && this.t <= (this.ghosts[0]?.from ?? 0) && near(spot[0], spot[1], this.handoffAt, 1.1)) {
-        R0.b = this.handoffTick; R0.tauEnd = this.handoffTau; R0.x = this.handoffAt[0]; R0.z = this.handoffAt[1]
-      }
-      this.rests.push(R0); this.carry = -1
+      this.rests.push({ item: this.carry, x: spot[0], z: spot[1], dir: this.dir, a: this.t, b: null, tau, tauEnd: Infinity }); this.carry = -1
       return
     }
     const r = this.nearRest()
@@ -512,9 +507,9 @@ function sentryTable(s: SentryDef, N: number): SentryState[] {
     }
     const want = Math.atan2(p[n][0] - x, p[n][1] - z), h0 = h, turn = Math.abs(wrap(want - h)) > .1 ? pause : 0
     for (let k = 1; k <= turn; k++) out.push({ x, z, h: h0 + wrap(want - h0) * smooth(k / turn), step: steps })
-    h = want
+    h = h0 + wrap(want - h0)      // never jumps a full turn, or the wheels would
     const len = Math.hypot(p[n][0] - x, p[n][1] - z), m = Math.max(1, Math.round(len / v)), sx = x, sz = z
-    for (let k = 1; k <= m; k++) { x = sx + (p[n][0] - sx) * k / m; z = sz + (p[n][1] - sz) * k / m; steps += len / m / (cycle(len / m * HZ / WATCH) * WATCH); out.push({ x, z, h, step: steps }) }
+    for (let k = 1; k <= m; k++) { x = sx + (p[n][0] - sx) * k / m; z = sz + (p[n][1] - sz) * k / m; steps += len / m; out.push({ x, z, h, step: steps }) }
     i = n
   }
   return out.slice(0, N + 1)

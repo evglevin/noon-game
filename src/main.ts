@@ -4,11 +4,10 @@ import '@fontsource/saira/latin-700.css'
 import '@fontsource/saira-extra-condensed/latin-700.css'
 import '@fontsource/saira-extra-condensed/latin-800.css'
 import './style.css'
-import { Sim, HZ, RIDE, SPEED, clock, clamp, plates, type Frame, type FailCode } from './sim'
+import { Sim, HZ, RIDE, SPEED, clock, clamp, smooth, plates, type Frame, type FailCode } from './sim'
 import { LEVELS, GHOST_OFFSET } from './levels'
 import { runBot } from './bot'
 import { cycle } from './gait'
-import { END, when } from './ruin'
 import { loadModels } from './world'
 import { View } from './view'
 import { Walk } from './ring'
@@ -18,21 +17,21 @@ import { Strip } from './strip'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const FAIL: Record<FailCode | 'sealed' | 'buried', [string, string]> = {
   contact: ['You walked into yourself', 'Nobody touched you the first time you lived this moment. Give your earlier self room to pass.'],
-  seen: ['The watchman spotted you', 'Stay out of his sight, even when he walks backwards.'],
-  end: ['Noon', 'The blast brought down this room\'s exit. Get through before noon.'],
+  seen: ['The robot spotted you', 'Stay out of its sight, even when it rolls backwards.'],
+  end: ['Noon', 'The building blew up with you inside. Get out before noon.'],
   far: ['Too far back', 'You\'ve gone back to the start of the strip. Use the turnstile sooner.'],
   blast: ['Too close to the wall', 'Stay clear when the wall comes down and when it goes back up.'],
   crush: ['The shutter closed', 'You were under it. Watch its countdown.'],
-  bridge: ['You needed that bridge', 'Another you still has to cross it. Use the other bridge.'],
+  bridge: ['You needed that bridge', 'You broke the bridge before your earlier self could cross it.'],
   door: ['The door closed', 'You were in the doorway when a plate came up.'],
   plate: ['Missed the plate', ''],      // see missed()
   fall: ['The glass gave way', 'The bridge was already broken when you stepped onto it.'],
-  sealed: ['The way out sealed up', 'The blast opened the way out. You went back far enough to undo it.'],      // noon, from the other side
-  buried: ['Buried', 'At 12:00:15, the building came down on you. Use the turnstile sooner.'],                // the far end of the strip, after noon
+  sealed: ['The exit locked again', 'The clock ran back to the moment the exit unlocked before you could get out. Enter the turnstile a little later to give yourself more time on the way back.'],
+  buried: ['Noon', 'The building blew up with you inside. Use the turnstile sooner.'],      // the same, in a room you leave inverted
 }
 
 // ---- save ------------------------------------------------------------------------------------
-type Save = { done: Record<number, { lived: number; span?: number }>; first?: number[]; muted?: boolean }
+type Save = { done: Record<number, unknown>; first?: number[]; muted?: boolean }
 let save: Save = { done: {} }
 try { save = { ...save, ...JSON.parse(localStorage.getItem('noon.save') ?? '{}') } } catch { /* private mode */ }
 const store = () => { try { localStorage.setItem('noon.save', JSON.stringify(save)) } catch { /* private mode */ } }
@@ -45,7 +44,7 @@ function firstRun(): Frame[] {
 }
 const cannedRun = (): Frame[] => runBot(LEVELS[0]).frames.map(f => ({ ...f, t: f.t + GHOST_OFFSET * HZ }))
 function newSim(i: number) {
-  return new Sim(LEVELS[i], LEVELS[i].handoff ? firstRun() : undefined)
+  return new Sim(LEVELS[i], LEVELS[i].again ? firstRun() : undefined)
 }
 const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const say = (t: string) => !touch ? t : t.replace('Walk with WASD, the arrow keys, or by holding the mouse', 'Walk by holding a finger').replace(/[Pp]ress E/, m => m[0] + 'ress Act').replace('Hold Shift', 'Hold Faster').replace('Hold Z', 'Hold Undo')
@@ -59,6 +58,7 @@ let rep = { t: 0, dir: 1 as 1 | -1, lo: 0, hi: 0, rest: 0 }
 let walk = { path: null as Walk | null, sec: 0, sim: null as Sim | null, step: 0, d: 0 }      // on the way to the next room; `sim` is the one behind
 let hints = 0, tips = new Set<string>(), tipUntil = 0, tipLater = 0, real = 0
 const keys = new Set<string>(), ptr = { on: false, x: 0, y: 0 }, sound = new Sound(), strip = new Strip()
+let still: { x: number; y: number; g: number } | null = null      // where the mouse was held on coming out of a turnstile, and which one
 let after = 0           // for how many seconds the building has been falling on whoever was too late
 let noted = false      // is the tip on screen about something that just happened?
 let fastBtn = false, undoBtn = false, actEdge = false
@@ -80,7 +80,7 @@ function resetMem() {
   actEdge = false
   mem = { t: sim.t, doors: sim.doors.map((_, i) => sim.doorOpen(i, sim.t)), plates: sim.doors.flatMap((d, i) => d.plates.map(p => sim.padDown(i, p, sim.t))), sched: ['K', 'J'].map(k => sim.schedOpen(k, sim.t)), steps: new Map(), seen: seenOpen(), owed: sim.owed.length, paid: sim.debts.length - sim.owed.length, carry: sim.carry, dir: sim.dir, cross: 0, note: sim.note, fall: (sim.t - sim.noon) / HZ }
 }
-/** Out of this room and through the corridor to the next one, in the same direction in time, while the clock runs on to noon. */
+/** Out of this room and through the corridor to the next one, in the same direction in time, while the clock winds to the moment that one starts at. */
 function onward() {
   const old = sim, way = LEVELS[idx].way
   if (!way || old.status !== 'win') return play(idx + 1)
@@ -101,9 +101,9 @@ function walking(dt: number) {
   const v = dt ? (walk.d - was) / dt : 0; walk.step += (walk.d - was) / cycle(Math.min(v, SPEED * 1.35))
   if (Math.floor(walk.step * 2) !== Math.floor((walk.step - (walk.d - was) / cycle(Math.min(v, SPEED * 1.35))) * 2)) sound.play('step', 1, .4, .95)
   if (k >= 1) return play(idx, false, true)
-  const o = walk.sim!, [x, z] = P.point(walk.d), tf = o.t + (o.noon - o.t) * k
+  const o = walk.sim!, [x, z] = P.point(walk.d), tf = o.t + (o.noon + sim.gate - sim.noon - o.t) * smooth(k)
   view.frame(sim.t, sim.noon, sim.dir, true, dt, real, { walk: { k, x, z, h: P.heading(walk.d), step: walk.step, v: Math.min(v, SPEED), dir: o.dir, tf, item: o.carry >= 0 }, trails: false })
-  $('clock').textContent = clock(tf, o.noon, true); const sm = document.createElement('small'); sm.textContent = o.dir === 1 ? 'Forward' : 'Inverted'; $('clock').append(sm)
+  $('clock').textContent = clock(tf, o.noon, true)
 }
 function play(i: number, keepTips = false, there = false) {
   if (there) { view.arrive(); started = false; acc = 0; peek = null; undoing = 0; clearTimeout(tipLater); tips = new Set(); hints = 0; resetMem() } else load(i, keepTips)
@@ -123,16 +123,15 @@ function menu() {
   load(sel - 1, false, false); buildDial(); startReplay(true); askReset(false)
 }
 /** At the end of it all, the clock goes on past noon. */
-const OUT = (END + 10) * HZ
+const OUT = 10 * HZ
 /** Show the whole mission from outside time. */
 function startReplay(menuLoop = false) {
   const fr = [...sim.ghosts, ...sim.segs].flatMap(g => [g.from, g.frames[g.frames.length - 1].t])
   rep = { t: 0, dir: 1, lo: menuLoop ? 0 : Math.max(0, Math.min(...fr) - 20), hi: menuLoop ? sim.N : Math.min(sim.N, Math.max(...fr) + 40), rest: 0 }
-  if (mode === 'win' && sim.L.handoff) { rep.hi = sim.N + OUT; rep.t = Math.max(sim.t, sim.N - 4 * HZ); resetMem(); mem.fall = -4; return }      // out in time: now look back at what you got out of
+  if (mode === 'win' && sim.L.again) { rep.hi = sim.N + OUT; rep.t = Math.max(sim.t, sim.N - 4 * HZ); resetMem(); mem.fall = -4; return }      // out in time: now look back at what you got out of
   rep.t = rep.lo; resetMem(); mem.fall = (rep.t - sim.noon) / HZ
 }
 
-const livedText = (lived: number, span: number) => `You spent ${Math.round(lived)} seconds in the room. The clock covered just ${Math.round(span)} seconds.`
 function buildDial() {
   const d = $('dial'); d.replaceChildren()
   const hand = document.createElement('i'); hand.id = 'hand'; hand.style.transform = `rotate(${sel * 30}deg)`; d.append(hand)
@@ -141,7 +140,7 @@ function buildDial() {
   face.append(h, p, b); d.append(face)
   const paint = () => {
     const L = LEVELS[sel - 1], done = save.done[sel]
-    h.textContent = L.name; p.textContent = done ? 'Done.' + (done.span && done.lived > done.span + 1 ? ' ' + livedText(done.lived, done.span) : '') : ''; p.hidden = !done
+    h.textContent = L.name; p.textContent = done ? 'Done.' : ''; p.hidden = !done
     b.textContent = done ? 'Play again' : sel === 1 ? 'Begin' : 'Play'; hand.style.transform = `rotate(${sel * 30}deg)`
     d.querySelectorAll('.n').forEach((n, i) => n.classList.toggle('sel', i + 1 === sel))
   }
@@ -182,7 +181,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code))
 addEventListener('blur', () => { keys.clear(); ptr.on = false; fastBtn = undoBtn = false; peek = null })
 const gl = $<HTMLCanvasElement>('gl')
-gl.addEventListener('pointerdown', e => { sound.unlock(); ptr.on = true; ptr.x = e.clientX; ptr.y = e.clientY; gl.setPointerCapture(e.pointerId) })
+gl.addEventListener('pointerdown', e => { sound.unlock(); ptr.on = true; still = null; ptr.x = e.clientX; ptr.y = e.clientY; gl.setPointerCapture(e.pointerId) })
 gl.addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY })
 gl.addEventListener('pointerup', () => ptr.on = false); gl.addEventListener('pointercancel', () => ptr.on = false)
 const sc = strip.c
@@ -216,7 +215,7 @@ document.addEventListener('visibilitychange', () => sound.hide(document.hidden))
 function next() { if (mode === 'demo') return play(idx, true); if (idx === 11) menu(); else onward(); blur() }
 /** A solution, around the player's own first run if it can be done. */
 function solved(L: typeof LEVELS[number]) {
-  if (L.handoff) { try { const s = runBot(L, undefined, firstRun()); if (s.status === 'win') return s } catch { /* that run needs other timing */ } return runBot(L, undefined, cannedRun()) }
+  if (L.again) { try { const s = runBot(L, undefined, firstRun()); if (s.status === 'win') return s } catch { /* that run needs other timing */ } return runBot(L, undefined, cannedRun()) }
   return runBot(L)
 }
 function hint() {
@@ -230,20 +229,18 @@ function hint() {
   }
   hints = 0; const r = solved(LEVELS[idx]); $('hud').classList.add('moving'); $('tip').classList.remove('on')
   sim = r; view.load(sim); mode = 'demo'; startReplay(); view.polarity(false); peek = null
-  show('fail', false); show('win', true); $('w-title').textContent = 'One way to do it'; $('w-text').textContent = 'Watch all your trips through the room at once. Drag the strip to move through time.'; $('w-next').textContent = 'Try it yourself'; $('w-flip').textContent = 'Watch in reverse'; show('w-again', false); tipUntil = 0
+  show('fail', false); show('win', true); $('w-title').textContent = 'One way to do it'; $('w-text').hidden = $('w-title').hidden = false; $('w-text').textContent = 'Watch all your trips through the room at once. Drag the strip to move through time.'; $('w-next').textContent = 'Try it yourself'; $('w-flip').textContent = 'Watch in reverse'; show('w-again', false); tipUntil = 0
 }
 
 function win() {
-  mode = 'win'; const L = LEVELS[idx], lived = sim.frames.length / HZ, n = sim.segs.length
-  const ts = sim.frames.map(f => f.t), span = (Math.max(...ts) - Math.min(...ts)) / HZ
-  if (!(save.done[L.id]?.span && save.done[L.id].lived <= lived)) save.done[L.id] = { lived, span }
+  mode = 'win'; const L = LEVELS[idx]; save.done[L.id] = 1
   if (L.id === 1 && !save.first?.length) save.first = packRun(sim)      // the first time is the one that counts
   store(); sound.play('win'); show('win', true); show('w-again', true); tipUntil = 0
   $('w-title').textContent = L.id === 12 ? 'You\'re out' : 'What happened'
-  const count = ['', 'one of you', 'two of you', 'three of you', 'four of you', 'five of you'][n] ?? `${n} of you`
-  $('w-text').textContent = L.id === 12
-    ? 'You were the stranger behind the glass. You found the case because you left it there. It goes round and round the same twelve rooms. Nobody ever brought it in. The code is out, in your head. Behind you, the building comes down right on time.'
-    : n === 1 ? 'A stranger held the door for you. They were walking backwards.' : `It took ${count}. ${livedText(lived, span)}` + (L.id === 10 ? ' The case is in the next vault. Go and get it.' : L.id === 11 ? ' You have the case back. You\'ve learned the code by heart.' : '')
+  const said = L.id === 12
+    ? 'You were the stranger who held the door. The case and the code inside are safe. Behind you, the building blew up at exactly noon.'
+    : L.id === 1 ? 'A stranger held the door for you. They were walking backwards.' : L.id === 10 ? 'The case is in the next room\'s vault. Go and get it.' : ''
+  $('w-text').textContent = said; $('w-text').hidden = $('w-title').hidden = !said      // with nothing to say, the replay speaks for itself
   $('w-next').textContent = L.id === 12 ? 'Back to missions' : 'Next mission'; $('w-flip').textContent = 'Watch in reverse'
   startReplay(); view.polarity(false, sim.x, sim.z)
 }
@@ -251,28 +248,34 @@ function missed() {
   const d = sim.missed!, D = sim.doors[d.door], left = sim.held(d.door, sim.t - sim.dir)
   return `To keep door ${D.id} open, you had to hold ${D.plates.length > 1 ? 'both plates down together' : 'the plate down'} from ${sim.owedSpan(d).text}. ${left ? 'You left too soon.' : 'You were not there in time.'}`
 }
+/** Did you go straight back into the turnstile you had just come out of? */
+const reentered = () => { const [a, b] = sim.rides.slice(-2); return !!b && a.gate === b.gate && b.tau - a.tau < 2 * RIDE + 3 * HZ }
 /** Has the building come down on you, rather than something else gone wrong? */
 const late = () => sim.status === 'fail' && sim.dir === 1 && sim.t >= sim.noon && (sim.fail === 'end' || sim.fail === 'far')
 /** The clock runs on behind the card until all of it has come down. */
-const falling = () => late() && (sim.t - sim.noon) / HZ + after < END + 8
+const falling = () => late() && (sim.t - sim.noon) / HZ + after < 8
 function fail() {
-  mode = 'fail'; tipUntil = 0; let [a, b] = FAIL[late() ? sim.fail === 'end' ? 'end' : 'buried' : sim.fail === 'end' ? 'sealed' : sim.fail!]; if (sim.fail === 'end' && sim.L.late) b = sim.L.late; if (sim.fail === 'plate') b = missed()
-  const down = late(), noon = down && sim.fail === 'end', me = { x: sim.x, z: sim.z, t: 1, size: 1.2 }, E = sim.exits      // at noon only the way out goes, and the rest of it as late as ever
-  if (down) { view.stage!.bury(...noon ? [{ x: avg(E, 0) + .5, z: avg(E, 1) + .5, t: 0, size: 1.3 }, me] : [me]); mem.fall = (sim.t - sim.noon) / HZ }
+  mode = 'fail'; tipUntil = 0; let [a, b] = FAIL[late() ? sim.fail === 'end' ? 'end' : 'buried' : sim.fail === 'end' ? 'sealed' : sim.fail!]; if (late() && sim.L.late) b = sim.L.late; if (sim.fail === 'contact' && reentered()) b = 'You went back through the turnstile as soon as you came out. Walk away from the turnstile after you come out.'; if (sim.fail === 'plate') b = missed()
+  if (late()) { view.stage!.bury({ x: sim.x, z: sim.z, t: 0, size: 1.2 }); mem.fall = 0 }
   $('f-title').textContent = a; $('f-text').textContent = b; show('fail', true)
-  sound.stop(.1); sound.play(sim.fail === 'blast' ? 'blast' : sim.fail === 'end' ? 'noon' : 'paradox'); if (noon) sound.play('blast', 1, .8); if (!calm) view.shake = noon ? 2.2 : 1.2
+  sound.stop(.1); sound.play(sim.fail === 'blast' ? 'blast' : late() ? 'noon' : 'paradox'); if (!calm) view.shake = 1.2
+}
+
+/** Would a mouse that is still held where it was lead straight back into the turnstile you have just come out of? */
+function backIn(p: { x: number; z: number }) {
+  if (!still || Math.hypot(ptr.x - still.x, ptr.y - still.y) > 8) { still = null; return false }
+  const G = sim.gates[still.g], [me, to] = G.horiz ? [sim.x - G.c - .5, p.x - G.c - .5] : [sim.z - G.r - .5, p.z - G.r - .5]
+  return !sim.ride && to * Math.sign(me) < 1
 }
 
 // ---- sounds made by the world as the clock passes over it ------------------------------------
 /** Every explosion the clock passes over, `s` seconds after noon. */
 function ruinSounds(s: number, dir: 1 | -1) {
-  const a = Math.min(mem.fall, s), b = Math.max(mem.fall, s); mem.fall = s; if (b <= 0 || b - a > 2) return
-  if (Math.floor(a - 1e-6) !== Math.floor(b - 1e-6) && b < END) sound.play('alarm', dir, .3)      // once a second, with the red light
+  const a = Math.min(mem.fall, s), b = Math.max(mem.fall, s); mem.fall = s; if (b - a > 2) return
   for (const m of view.stage!.ruin.booms) {
-    const t = when(m.t); if (t < a || t >= b) continue
-    // the small ones are somewhere else in the building; the last ones are not
-    const end = m.t >= 1; sound.play('blast', dir, end ? 1 : m.size * .7, end ? m.t === 1 ? .55 : .7 + (m.x * 7 % 1) * .3 : .6 + (m.x * 7 % 1) * .15)
-    if (!calm) { view.shake = Math.max(view.shake, end ? 4 : m.size * 1.3); if (m.t === 1) view.flash = .75 }
+    if (m.t < a || m.t >= b) continue
+    const first = !m.t; sound.play('blast', dir, 1, first ? .55 : .7 + (m.x * 7 % 1) * .3)
+    if (!calm) { view.shake = 4; if (first) view.flash = .75 }
   }
 }
 function worldSounds(t: number, dir: 1 | -1, live: boolean) {
@@ -294,11 +297,10 @@ function frame(now: number) {
 function advance(dt: number) {
   real += dt
   document.body.classList.toggle('walk', mode === 'walk'); if (mode !== 'fail') after = 0
-  if (mode === 'walk') { sound.rest(true); sound.stop(.8); { const t = (walk.sim!.t - walk.sim!.noon) / HZ * (1 - Math.min(1, walk.sec / walkTime())); sound.rumble(t > 0 ? .35 : 0) } walking(dt); document.body.classList.toggle('inv', view.inv); return }
+  if (mode === 'walk') { sound.rest(true); sound.stop(.8); sound.rumble(0); walking(dt); document.body.classList.toggle('inv', view.inv); return }
   let tf = sim.t, dir: number = sim.dir, live = false
   if (mode === 'menu' || mode === 'win' || mode === 'demo') {
-    const past = (rep.t - sim.noon) / HZ, long = rep.hi > sim.N && past > 2 && past < END - 2      // the wait between noon and the end of it all, seen from outside
-    const pace = long ? 4 : (rep.hi - rep.lo) / HZ > 24 && rep.t < sim.N - 5 * HZ ? 1.5 : 1, end = rep.dir === 1 ? rep.hi : rep.lo
+    const pace = (rep.hi - rep.lo) / HZ > 24 && rep.t < sim.N - 5 * HZ ? 1.5 : 1, end = rep.dir === 1 ? rep.hi : rep.lo
     if (rep.t !== end) { rep.t = clamp(rep.t + rep.dir * dt * HZ * (mode === 'menu' ? 1 : pace), rep.lo, rep.hi); rep.rest = 0 }
     else if (mode === 'menu' && (rep.rest += dt) > 1.3) rep.t = rep.lo      // behind the dial it loops; otherwise it stays on the last moment
     if (mode !== 'menu') { if (rep.t === end) sound.stop(.8); else sound.sync(rep.t, rep.dir, pace) }
@@ -320,7 +322,7 @@ function advance(dt: number) {
       }
       let mx = 0, mz = 0
       for (const k of keys) if (MOVE[k]) { mx += MOVE[k][0]; mz += MOVE[k][1] }
-      if (ptr.on) { const p = view.pick(ptr.x, ptr.y); if (p) { const dx = p.x - sim.x, dz = p.z - sim.z, l = Math.hypot(dx, dz); if (l > .18) { const k = Math.min(1, l * 2) / l; mx = dx * k; mz = dz * k } } }
+      if (ptr.on) { const p = view.pick(ptr.x, ptr.y); if (p) { const dx = p.x - sim.x, dz = p.z - sim.z, l = Math.hypot(dx, dz); if (l > .18 && !backIn(p)) { const k = Math.min(1, l * 2) / l; mx = dx * k; mz = dz * k } } }
       const fast = fastBtn || keys.has('ShiftLeft') || keys.has('ShiftRight')
       if (mode === 'play' && peek === null) {
         if (!started && (mx || mz || actEdge || fast)) { started = true; $('hud').classList.add('moving') }
@@ -332,7 +334,7 @@ function advance(dt: number) {
             if (sim.note && (a || sim.note !== mem.note)) { tip(sim.note, 5); noted = true }      // once on arriving at a way out that will not open, or on every failed act
             mem.note = sim.note
             if (!r0 && sim.ride) sound.play('turn', 1, 1)
-            if (sim.dir !== d0) { view.polarity(sim.dir === -1, sim.x, sim.z); tipLater = window.setTimeout(() => { if (mode === 'play' && sim.segs.length > 1) tipFor('turned') }, 700) }
+            if (sim.dir !== d0) { still = { x: ptr.x, y: ptr.y, g: sim.rides[sim.rides.length - 1].gate }; view.polarity(sim.dir === -1, sim.x, sim.z); tipLater = window.setTimeout(() => { if (mode === 'play' && sim.segs.length > 1) tipFor('turned') }, 700) }
             events()
           }
           if (mode === 'play') sound.sync(sim.t + sim.dir * acc, sim.dir, fast ? 4 : 1)
@@ -347,17 +349,15 @@ function advance(dt: number) {
   const p = live && peek === null
   // wherever time stands still there is calm music; the mission's own takes over once it moves
   sound.rest(mode === 'menu' || mode === 'fail' || (mode === 'play' ? !$('hud').classList.contains('moving') || !sound.score : rep.t === (rep.dir === 1 ? rep.hi : rep.lo)))
-  // the rumble of a building on its way down, or back up
+  // the rumble of the building coming down, or going back up
   const s = (tf - sim.noon) / HZ + after, moves = mode === 'fail' ? falling() : mode === 'play' ? started && peek === null && !undoing : rep.t !== (rep.dir === 1 ? rep.hi : rep.lo)
-  sound.rumble(mode !== 'menu' && moves && s > 0 ? s > END ? .15 + .85 * Math.exp(-(s - END) / 2.5) : .12 + .6 * (s / END) ** 1.5 : 0)
-  // tremors that come and go, and get stronger
-  if (!calm && mode !== 'menu' && moves && s > 0 && s < END) view.shake = Math.max(view.shake, (.06 + .5 * (s / END) ** 2) * Math.max(0, Math.sin(s * 1.9) * Math.sin(s * .83 + 1)))
+  sound.rumble(mode !== 'menu' && moves && s > 0 ? .15 + .85 * Math.exp(-s / 2.5) : 0)
   view.frame(tf, sim.noon, dir, live, dt, real, { px: p ? sim.x : undefined, pz: p ? sim.z : undefined, wide: mode === 'win' || mode === 'demo', card: mode === 'win' || mode === 'demo' || mode === 'fail' ? 560 : mode === 'play' && !$('hud').classList.contains('moving') ? 460 : 0, menu: mode === 'menu', trails: mode === 'play', after, brk: calm || after ? 0 : mode === 'fail' ? 1 : undoing ? .35 : 0, dim: 0 })
   ui(tf, dir, live)
 }
 function events() {
-  const left = (sim.noon - sim.t) * sim.dir; if (sim.dir === sim.L.exitDir && left > 0 && left <= 5 * HZ && left % HZ === 0) sound.play('tick')
-  if (sim.frames[0].t === sim.noon && sim.frames.length === 2) sound.play('noon', sim.dir, .6)      // every mission but the first sets out from the stroke itself
+  const left = (sim.gate - sim.t) * sim.dir; if (sim.dir === sim.L.exitDir && left > 0 && left <= 5 * HZ && left % HZ === 0) sound.play('tick')
+  if (sim.frames[0].t === sim.noon && sim.frames.length === 2) sound.play('noon', sim.dir, .6)      // setting out from the stroke itself
   const paid = sim.debts.length - sim.owed.length, owed = sim.owed.length
   const seen = seenOpen(); if (seen > mem.seen) { sound.play('credit'); tipFor('debt') } mem.seen = seen
   if (owed < mem.owed && paid > mem.paid) { sound.play('paid'); if (started) tip('You held the door open for your earlier self.', 4) }
@@ -380,7 +380,7 @@ function ui(tf: number, dir: number, live: boolean) {
     for (const [x, y, w] of taken) if (Math.abs(x - p.x) < w + hw - 8 && Math.abs(y - p.y) < 27) p.y = y - 27      // never on top of each other
     taken.push([p.x, p.y, hw]); e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
   }
-  if (mode === 'play' || mode === 'fail') {
+  if ((mode === 'play' || mode === 'fail') && !view.stage!.gone) {
     const s = sim, left = (ticks: number) => (Math.max(0, ticks) / HZ).toFixed(1)
     for (const id of ['K', 'J']) {
       const iv = s.L.sched?.[id]?.[0]; if (!iv) continue
@@ -406,10 +406,10 @@ function ui(tf: number, dir: number, live: boolean) {
   }
   for (; n < pool.length; n++) pool[n].hidden = true
   if (mode === 'menu') return
-  $('clock').textContent = clock(tf + after * HZ, sim.noon, true); $('clock').classList.toggle('late', (mode === 'play' || mode === 'fail') && peek === null && dir === sim.L.exitDir && (sim.noon - tf) * dir >= 0 && (sim.noon - tf) * dir <= 5 * HZ && sim.frames.length > 5 * HZ)
+  $('clock').textContent = clock(tf + after * HZ, sim.noon, true); $('clock').classList.toggle('late', (mode === 'play' || mode === 'fail') && peek === null && dir === sim.L.exitDir && (sim.gate - tf) * dir >= 0 && (sim.gate - tf) * dir <= 5 * HZ && sim.frames.length > 5 * HZ)
   const sm = document.createElement('small'); sm.textContent = peek !== null ? 'Looking at another moment' : mode === 'win' || mode === 'demo' ? '' : !started ? sim.frames.length > 1 ? 'Move to resume' : 'Move to start' : undoing ? 'Undoing' : sim.dir === 1 ? 'Forward' : 'Inverted'; $('clock').append(sm)
   const goals: { ok: boolean; text: string; debt?: boolean }[] = mode === 'play' || mode === 'fail' ? sim.goalState() : []
-  if (sim.owed.length && goals !== undefined && (mode === 'play' || mode === 'fail')) for (const d of sim.L.handoff ? [] : sim.owed.slice(0, 3)) if (d.t1 - d.t0 > 6 && sim.seenOpen(d)) goals.push({ ok: false, debt: true, text: `Hold ${plates(sim.doors[d.door])}${sim.owedSpan(d).one ? ' at ' : ', '}${sim.owedSpan(d).text}` })
+  if (sim.owed.length && goals !== undefined && (mode === 'play' || mode === 'fail')) for (const d of sim.L.again ? [] : sim.owed.slice(0, 3)) if (d.t1 - d.t0 > 6 && sim.seenOpen(d)) goals.push({ ok: false, debt: true, text: `Hold ${plates(sim.doors[d.door])}${sim.owedSpan(d).one ? ' at ' : ', '}${sim.owedSpan(d).text}` })
   if (mode === 'play' || mode === 'fail') goals.push({ ok: false, text: 'Reach the way out' })
   const key = JSON.stringify(goals); if ($('goals').dataset.k !== key) { $('goals').dataset.k = key; $('goals').replaceChildren(...goals.map(g => { const li = document.createElement('li'); li.textContent = g.text; li.className = (g.ok ? 'ok' : '') + (g.debt ? ' debt' : ''); return li })) }
   const can = mode === 'play' && live && peek === null ? sim.prompt() : null, pr = can?.quiet ? null : can, el = $('prompt')

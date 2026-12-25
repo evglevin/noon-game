@@ -38,17 +38,15 @@ The main menu also has a full screen icon (top right) and Reset progress.
   anybody has held their plates (`due` in `src/levels.ts`); your last pass has to hold them for all of that time.
 - `src/levels.ts` holds the missions as text maps, each with a scripted solution (`src/bot.ts` plays it).
 - The rooms form a ring. You run through a corridor from each way out to the next room and arrive in the same direction in
-  time as you left. Odd missions take place just before noon and even ones just after it, so the clock reaches 12:00:00 in
-  the corridor and the next mission starts on the stroke. Mission 11 spans both sides, and mission 12 is the first room
-  again, in the first room's own seconds. `at` and `way` in `src/levels.ts` lay the ring out, `src/ring.ts` turns a `way`
+  time as you left. The building blows up at noon in every mission, so each has its own last seconds before that, and
+  the clock winds to the start of the next room in the corridor. Mission 12 is the first room again, in the first room's
+  own seconds. `at` and `way` in `src/levels.ts` lay the ring out, `src/ring.ts` turns a `way`
   into tiles and a path, `src/building.ts` builds everything around the current room, with one tower and its sundial for the whole building, and `tests/ring.test.ts` checks that
-  nothing overlaps and that directions and the clock carry over.
+  nothing overlaps and that directions carry over.
 - Mission 9's belts are a function of the clock like everything else, so they run the other way when you are inverted.
   They are a little slower than a person runs, so running against one holds you in place.
-- `src/ruin.ts` decides when and where each piece of wall falls after noon. The big explosion comes at 12:00:15 (`END`)
-  in every mission, and missions played after noon last exactly that long. The vertex shader computes each piece's
-  flight from the clock alone, so the building puts itself back together when you're inverted. Glass, doors and wall
-  stumps that still block your way stay standing.
+- `src/ruin.ts` blows up the building, all at once at noon. The vertex shader computes each piece's
+  flight from the clock alone, so it also runs in reverse, and undoing puts the building back together.
 - `src/world.ts`, `src/view.ts`, `src/materials.ts` draw a tick. Inverted, the world is its own photographic negative.
 - `src/gait.ts` is how people move: feet are placed on the ground first and the legs solved to reach them. A pose depends
   only on what a body is doing at one moment of its life, so walking runs backwards without extra work.

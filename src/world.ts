@@ -4,11 +4,11 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import propsGlb from './assets/props-astra.glb?inline'
-import watchmanGlb from './assets/watchman-astra.glb?inline'
+import robotGlb from './assets/robot.glb?inline'
 import agentGlb from './assets/agent-astra.glb?inline'
-import { BLAST, Sim, HZ, RIDE, SPEED, BELT, clamp, smooth, wrap, type Frame, type Rest, type Seg, type SentryState } from './sim'
+import { Sim, HZ, RIDE, SPEED, BELT, clamp, smooth, wrap, type Frame, type Rest, type Seg, type SentryState } from './sim'
 import { motion, dip, reach, cycle, type Motion } from './gait'
-import { Ruin, airTime, hash, when, GROUND, type Boom, type Drop } from './ruin'
+import { Ruin, airTime, hash, FALL, GROUND, type Boom, type Drop } from './ruin'
 import { M, falling, fallingShadow, suit, glow, caseMat, world, RED, CYAN, DEBT, dirColor, pol } from './materials'
 
 export const WALL_H = .86
@@ -21,7 +21,7 @@ export function sink(o: THREE.Object3D, k: number) {
 }
 let models: Record<string, THREE.Object3D> = {}
 export async function loadModels() {
-  for (const data of [propsGlb, watchmanGlb, agentGlb]) {
+  for (const data of [propsGlb, robotGlb, agentGlb]) {
     const bin = atob(data.slice(data.indexOf(',') + 1)), u8 = new Uint8Array(bin.length)
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i)
     const g = await new GLTFLoader().parseAsync(u8.buffer, '')
@@ -84,14 +84,14 @@ export function dress(o: THREE.Object3D, d: number) {
 const tmp = new THREE.Object3D(), tmp2 = new THREE.Object3D(), m4 = new THREE.Matrix4(), col = new THREE.Color()
 const JOINTS = ['body', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'] as const
 export type Pose = Partial<Motion> & { x: number; z: number; h: number; y?: number; dir: number; me?: boolean; item?: boolean; bare?: boolean }      // `item` = the case is in the hand; `hold` = the arms are shaped for it
-/** Anyone with two legs: the agents and the watchman. */
+/** Anyone with two legs. */
 export class Agent {
   o: THREE.Object3D; p = {} as Record<typeof JOINTS[number], THREE.Object3D>; mask?: THREE.Object3D
   bag?: THREE.Object3D; hand = new THREE.Object3D()
   ring: THREE.Mesh
   private k: number; private waist: number
-  constructor(kind = 'agent') {
-    this.o = model(kind, 1)
+  constructor() {
+    this.o = model('agent', 1)
     for (const n of JOINTS) this.p[n] = this.o.getObjectByName(n)!
     this.mask = this.o.getObjectByName('mask')
     this.k = -this.p.shinL.position.y / .24; this.waist = this.p.body.position.y - this.p.legL.position.y
@@ -126,6 +126,21 @@ export class Agent {
   }
 }
 
+/** The patrol robot. Nothing about it is remembered: its wheels stand where the way it has come puts them, so inverted you see them roll back. */
+export class Robot {
+  o = model('sentry'); private hull = this.o.getObjectByName('hull')!; private wheels = ['FL', 'BL', 'FR', 'BR'].map(n => this.o.getObjectByName('wheel_' + n)!)
+  /** `end` = where it will be when everything blows up, and it with everything. */
+  constructor(end?: SentryState, ruin?: Ruin) {
+    if (end && ruin) this.o.traverse(m => { if (m instanceof THREE.Mesh) { const p = m.parent!.position; m.geometry = shatter(m.geometry, m4.identity(), ruin, end.x + p.x, p.y, end.z + p.z); m.material = falling(m.material as THREE.Material); m.customDepthMaterial = fallingShadow; m.frustumCulled = false } })
+  }
+  pose(q: ReturnType<typeof walker>, blown = false) {
+    this.o.position.set(q.x, 0, q.z); this.o.rotation.y = q.h
+    const [w, r] = [this.wheels[0].position.x, this.wheels[0].position.y]
+    this.wheels.forEach((o, i) => { o.rotation.x = blown ? 0 : (q.step + (i < 2 ? -1 : 1) * w * q.turned) / r })      // turning on the spot, one side rolls against the other
+    this.hull.rotation.set(blown ? 0 : clamp(-q.acc * .012, -.05, .05), 0, 0); this.hull.position.y = blown ? 0 : .004 * Math.sin(q.step * 23)
+  }
+}
+
 /** One text decal, drawn flat on the floor. */
 function decal(text: string, size: number, color = '#43224c'): THREE.Mesh {
   const c = document.createElement('canvas'); c.width = c.height = 128
@@ -135,15 +150,6 @@ function decal(text: string, size: number, color = '#43224c'): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), world(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })))
   m.rotation.x = -Math.PI / 2; m.renderOrder = 2
   return m
-}
-
-/** A dashed outline on the floor, where the case has to be. */
-function outline() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128
-  const g = c.getContext('2d')!; g.strokeStyle = '#43224c'; g.lineWidth = 9; g.setLineDash([26, 15]); g.beginPath(); g.roundRect(10, 10, 236, 108, 18); g.stroke()
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(.92, .46), world(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })))
-  m.rotation.set(-Math.PI / 2, 0, .3); m.renderOrder = 2; return m
 }
 
 /** The drum of a turnstile is wider than the gap it fills, so the walls beside it are cut back to this radius. */
@@ -166,31 +172,80 @@ const SOLID = '#=ABC123KJXY'
 const alongXY = (s: Sim, c: number, r: number) => r === 0 || r === s.H - 1
 const exitAlongZ = (s: Sim, c: number, r: number) => s.ch(c, r - 1) === 'E' || s.ch(c, r + 1) === 'E'
 
-/** Things that never move, joined into one mesh per material. */
+const pulled = new WeakMap<THREE.BufferGeometry, { g: THREE.BufferGeometry; of: number[]; n: number }>()
+/** The separate parts a mesh of a model is made of: bars, posts, panels. `of` = which one each vertex belongs to. */
+function parts(src: THREE.BufferGeometry) {
+  let out = pulled.get(src); if (out) return out
+  const g = src.index ? src.toNonIndexed() : src.clone(), P = g.attributes.position, up: number[] = [], seen = new Map<string, number>(), root = (i: number): number => up[i] === i ? i : up[i] = root(up[i])
+  const at = Array.from({ length: P.count }, (_, i) => { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 1e4)).join(); let j = seen.get(k); if (j === undefined) { j = up.length; up.push(j); seen.set(k, j) } return j })
+  for (let i = 0; i < at.length; i += 3) for (const j of [1, 2]) up[root(at[i + j])] = root(at[i])
+  const ids = new Map<number, number>(), of = at.map(i => { const r = root(i); if (!ids.has(r)) ids.set(r, ids.size); return ids.get(r)! })
+  pulled.set(src, out = { g, of, n: ids.size }); return out
+}
+/** That mesh, moved by `m`, with every part of it ready to fly off by itself. x, y, z = where in the room its origin is. */
+function shatter(src: THREE.BufferGeometry, m: THREE.Matrix4, ruin: Ruin, x = 0, y = 0, z = 0) {
+  const { g: whole, of, n } = parts(src), g = whole.clone().applyMatrix4(m), P = g.attributes.position, v = new THREE.Vector3(), boxes = Array.from({ length: n }, () => new THREE.Box3())
+  of.forEach((k, i) => boxes[k].expandByPoint(v.fromBufferAttribute(P, i)))
+  const fly = boxes.map((b, i): [number[], Drop] => { const c = b.getCenter(new THREE.Vector3()), s = b.getSize(v); return [c.toArray(), ruin.part(c.x + x, c.y + y, c.z + z, [s.x, s.y, s.z], i * 3.7)] })
+  loosen(g, i => fly[of[i]]); return g
+}
+/** Tell the shader how each vertex flies: around which middle, and with which piece. */
+function loosen(g: THREE.BufferGeometry, of: (i: number) => [number[], Drop]) {
+  const n = g.attributes.position.count, C = new Float32Array(n * 3), D = new Float32Array(n * 4), S = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { const [c, d] = of(i); C.set(c, i * 3); D.set([d.dx, d.dy, d.dz, d.t], i * 4); S.set([d.vy, d.spin, d.axis], i * 3) }
+  for (const [k, a, w] of [['aC', C, 3], ['aD', D, 4], ['aS', S, 3]] as const) g.setAttribute(k, new THREE.BufferAttribute(a, w))
+}
+/** Make something that moves by itself come apart at noon too. Its turn and its size go into the geometry, so that the pieces fly in the room's own directions. */
+function brittle<T extends THREE.Object3D>(o: T, ruin: Ruin): T {
+  o.updateMatrixWorld(true); const back = new THREE.Matrix4().makeTranslation(-o.position.x, -o.position.y, -o.position.z)
+  o.traverse(m => { if (m instanceof THREE.Mesh) { m.geometry = shatter(m.geometry, m4.multiplyMatrices(back, m.matrixWorld), ruin, o.position.x, o.position.y, o.position.z); m.material = falling(m.material as THREE.Material); m.customDepthMaterial = fallingShadow; m.frustumCulled = false } })
+  o.traverse(m => { if (m !== o) m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1) }); return o
+}
+const spin = new THREE.Quaternion(), rod = new THREE.Vector3()
+/** The same flight as in the shader, for things that are placed one by one. */
+function fly(o: THREE.Object3D, d: Drop, s: number) {
+  const l = airTime(d), t = Math.min(s - d.t, l), k = t / l; if (t <= 0) return
+  o.position.x += d.dx * k; o.position.y += d.vy * t - FALL * t * t / 2; o.position.z += d.dz * k; o.quaternion.premultiply(spin.setFromAxisAngle(rod.set(Math.cos(d.axis), 0, Math.sin(d.axis)), d.spin * k))
+}
+
+/** Things that stay where they are until noon, joined into one mesh per material. */
 export class Bake {
   private by = new Map<THREE.Material, THREE.BufferGeometry[]>()
   private clouds: { x: number; z: number; t: number; air: number }[] = []
   put(m: THREE.Material, ...g: THREE.BufferGeometry[]) { this.by.set(m, [...this.by.get(m) ?? [], ...g.map(g => { g = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n); return g })]) }
   /** One piece that comes loose around its middle `c`. */
   drop(m: THREE.Material, d: Drop, c: number[], g: THREE.BufferGeometry) {
-    g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count
-    for (const [k, v] of [['aC', c], ['aD', [d.dx, d.dy, d.dz, d.t]], ['aS', [d.vy, d.spin, d.axis]]] as const) { const a = new Float32Array(n * v.length); for (let i = 0; i < a.length; i++) a[i] = v[i % v.length]; g.setAttribute(k, new THREE.BufferAttribute(a, v.length)) }
+    g = g.index ? g.toNonIndexed() : g; const how: [number[], Drop] = [c, d]; loosen(g, () => how); this.loose(m, g)
+  }
+  private loose(m: THREE.Material, g: THREE.BufferGeometry) {
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'aC', 'aD', 'aS'].includes(k)) g.deleteAttribute(k)
     this.by.set(m, [...this.by.get(m) ?? [], g])
   }
   add(name: string, x: number, z: number, y = 0, ry = 0, sy = 1, sx = 1, sz = 1, d = 0, ruin?: Ruin) {
     const o = model(name, d); o.position.set(x, y, z); o.rotation.y = ry; o.scale.set(sx, sy, sz); o.updateMatrixWorld(true)
-    const size = new THREE.Box3().setFromObject(o), mid = size.getCenter(new THREE.Vector3()), fall = ruin?.topple(mid.x, mid.y, mid.z, size.max.y - size.min.y)
-    o.traverse(m => { if (m instanceof THREE.Mesh) { const g = m.geometry.clone().applyMatrix4(m.matrixWorld); fall ? this.drop(m.material as THREE.Material, fall, mid.toArray(), g) : this.put(m.material as THREE.Material, g) } })
+    o.traverse(m => { if (m instanceof THREE.Mesh) { const mat = m.material as THREE.Material; ruin ? this.loose(mat, shatter(m.geometry, m.matrixWorld, ruin)) : this.put(mat, m.geometry.clone().applyMatrix4(m.matrixWorld)) } })
   }
-  tile(x: number, z: number, floor = true, ruin?: Ruin) {
-    this.put(M.slab, box(1, 1.1, 1, x, -.61, z)); this.put(M.grout, box(1, .05, 1, x, -.04, z)); if (!floor) return
-    const g = box(.985, .06, .985, x, -.03, z), d = ruin?.floor(x, z); d ? this.drop(M.floor, d, [x, -.03, z], g) : this.put(M.floor, g)
+  /** A tile of floor and the slab under it. `fine` = in small pieces. */
+  tile(x: number, z: number, ruin: Ruin, floor = true, fine = false) {
+    const w = fine ? .5 : 1, turn = hash(x * 3 + z * 7) < .5
+    for (const a of fine ? [-.25, .25] : [0]) for (const b of [-.25, .25]) {
+      const [u, v, p, q] = turn ? [x + a, z + b, w, .5] : [x + b, z + a, .5, w], n = a * 8 + b * 20, d = ruin.floor(u, -.61, v, n, true), c = [u, -.61, v]
+      this.drop(M.slab, d, c, box(p, 1.1, q, u, -.61, v)); this.drop(M.grout, d, c, box(p, .05, q, u, -.04, v)); if (hash(n + x + z * 9) < .1) this.clouds.push({ x: u + d.dx, z: v + d.dz, t: d.t, air: airTime(d) })
+    }
+    if (floor) this.plank(x, z, ruin, .985, fine)
   }
-  /** A tile of wall, in one piece beside a turnstile and in many elsewhere. Each part of the ledge goes with the first piece to leave from under it. */
-  wall(x: number, z: number, at?: [number, number], ruin?: Ruin, fine = false) {
-    if (at || !ruin) return this.put(M.wall, wallTile(x, z, -.06, WALL_H - .06, 0, at), wallTile(x, z, WALL_H - .07, WALL_H, .035, at))
+  private plank(x: number, z: number, ruin: Ruin, size: number, fine: boolean) {
+    const w = fine ? size / 2 : size
+    for (const a of fine ? [-w / 2, w / 2] : [0]) for (const b of fine ? [-w / 2, w / 2] : [0]) this.drop(M.floor, ruin.floor(x + a, -.03, z + b, 5 + a * 9 + b * 21, false), [x + a, -.03, z + b], box(w, .06, w, x + a, -.03, z + b))
+  }
+  /** A tile of wall, in layers beside a turnstile, where it is round, and in many pieces elsewhere. Each part of the ledge goes with the first piece to leave from under it. */
+  wall(x: number, z: number, ruin: Ruin, at?: [number, number], fine = false) {
     const c = Math.floor(x), r = Math.floor(z), turn = Math.floor(hash(c * 7 + r * 13) * 4), n = fine ? 3 : 2, w = 1.07 / n
+    if (at) {
+      const layer = (WALL_H - .01) / 3
+      for (let i = 0; i < 4; i++) { const y = i < 3 ? -.06 + i * layer : WALL_H - .07, g = wallTile(x, z, y, i < 3 ? y + layer : WALL_H, i < 3 ? 0 : .035, at); g.computeBoundingBox(); const m = g.boundingBox!.getCenter(new THREE.Vector3()); this.drop(M.wall, ruin.wall(c, r, m.x, m.y, m.z, i, i < 1), m.toArray(), g) }
+      return
+    }
     const under: { box: THREE.Box3; d: Drop }[] = []
     for (const [i, p] of (fine ? shards(turn) : blocks(.14 + hash(c * 5 + r * 3) * .3)).entries()) {
       const [a, b, e] = [x + p.c.x, p.c.y, z + p.c.z], d = ruin.wall(c, r, a, b, e, i, p.low)
@@ -199,20 +254,8 @@ export class Bake {
     }
     for (let i = 0; i < n * n; i++) {
       const u = -.535 + w * (i % n + .5), v = -.535 + w * (Math.floor(i / n) + .5), t = Math.min(...under.filter(q => q.box.min.x < u + w / 2 && q.box.max.x > u - w / 2 && q.box.min.z < v + w / 2 && q.box.max.z > v - w / 2).map(q => q.d.t))
-      const d = ruin.wall(c, r, x + u, WALL_H - .035, z + v, 40 + i, false), late = d.t >= 1 !== t >= 1
-      // where the piece below finds a place to land, so does the ledge
-      this.drop(M.wall, late ? { ...under.find(q => q.d.t === t)!.d, t: Math.max(0, t < 1 ? t - .003 : t) } : { ...d, t: Math.max(0, t < 1 ? t - .003 : t) }, [x + u, WALL_H - .035, z + v], box(w, .07, w, x + u, WALL_H - .035, z + v))
+      this.drop(M.wall, { ...ruin.wall(c, r, x + u, WALL_H - .035, z + v, 40 + i, false), t }, [x + u, WALL_H - .035, z + v], box(w, .07, w, x + u, WALL_H - .035, z + v))
     }
-  }
-  /** A tile of corridor wall. What breaks off falls outwards, where `open` says there is nothing, so that the way stays clear. */
-  slump(x: number, z: number, open: (dx: number, dz: number) => boolean) {
-    const n = x * 31.7 + z * 173.3, [a, b] = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).find(([a, b]) => open(a, b)) ?? [0, 0]
-    const shut = !a && !b      // between two rooms there is nowhere to fall until the end
-    const end = 1.05 + hash(n + 1) * .9      // up to then only single blocks come off
-    const at = (px: number, py: number, pz: number, i: number): Drop => { const d = .9 + hash(n + i) * 1.5; if (shut) { const w = hash(n + i) * 6.3; return { t: end + hash(n + i + 11) * .2, dx: Math.cos(w) * d, dy: .07 - py, dz: Math.sin(w) * d, vy: 2 + hash(n + i + 5) * 5, spin: 2 + hash(n + i + 6) * 4, axis: w + Math.PI / 2 } } return { t: i && hash(n + i + 9) < .1 ? .3 + .69 * Math.sqrt(hash(n + i + 10)) : end + hash(n + i + 11) * .2, dx: a * d + (hash(n + i + 3) - .5), dy: GROUND - py, dz: b * d + (hash(n + i + 4) - .5), vy: 1 + hash(n + i + 5) * 5, spin: 2 + hash(n + i + 6) * 4, axis: Math.atan2(-a, b) } }
-    const [stump, ...top] = blocks(.12 + hash(n + 2) * .3)
-    this.drop(M.wall, at(x, stump.c.y, z, 0), [x, stump.c.y, z], stump.g.clone().translate(x, 0, z))
-    top.forEach((p, i) => { const [u, v] = [x + p.c.x, z + p.c.z], d = at(u, p.c.y, v, i + 1), w = .535; this.drop(M.wall, d, [u, p.c.y, v], p.g.clone().translate(x, 0, z)); const c = [x + Math.sign(p.c.x) * w / 2, WALL_H - .035, z + Math.sign(p.c.z) * w / 2]; this.drop(M.wall, d, [u, p.c.y, v], box(w, .07, w, c[0], c[1], c[2])) })
   }
   /** Floor, walls, glass and columns of a room. From `far` away also everything else, as it stands when nobody is there.
    *  Returns where and when falling pieces raise dust. */
@@ -221,11 +264,11 @@ export class Bake {
     for (let r = 0; r < s.H; r++) for (let c = 0; c < s.W; c++) {
       const ch = s.ch(c, r), x = c + .5, z = r + .5
       if (ch === ' ') continue
-      const belt = s.beltAt(c, r); if (ch !== '~') this.tile(x, z, ch !== '#' && !belt, ruin)
-      if (belt) { this.put(M.metal, box(1, .05, 1, x, -.035, z)); if (far) for (let k = 0; k < 4; k++) this.put(M.rotor, box(.19, .02, .94, c + .125 + k * .25, 0, z)) }
+      const belt = s.beltAt(c, r); if (ch !== '~') this.tile(x, z, ruin, ch !== '#' && !belt, !far)
+      if (belt) { this.drop(M.metal, ruin.floor(x, -.035, z, 3, false), [x, -.035, z], box(1, .05, 1, x, -.035, z)); if (far) for (let k = 0; k < 4; k++) { const u = c + .125 + k * .25; this.drop(M.rotor, ruin.floor(u, 0, z, k, false), [u, 0, z], box(.19, .02, .94, u, 0, z)) } }
       if (ch === '#') {
         const g = s.gates.find(g => Math.abs(g.c - c) < 2 && Math.abs(g.r - r) < 2)
-        this.wall(x, z, g && [g.c + .5, g.r + .5], ruin, !far); if (g) this.put(M.floor, box(1, .06, 1, x, -.03, z))
+        this.wall(x, z, ruin, g && [g.c + .5, g.r + .5], !far); if (g) this.plank(x, z, ruin, 1, !far)
       }
       else if (ch === 'O') this.add('column', x, z, 0, 0, .72, 1, 1, 0, ruin)
       else if (ch === '=') {
@@ -235,24 +278,24 @@ export class Bake {
         const a = h ? side(c - 1, r) : side(c, r - 1), b = h ? side(c + 1, r) : side(c, r + 1), mid = (a - b) / 2, len = 1 - a - b
         if (h) this.add('glasswall', x + mid, z, 0, 0, 1, len, 1, 0, ruin); else if (v) this.add('glasswall', x, z + mid, 0, Math.PI / 2, 1, len, 1, 0, ruin)
       }
-      else if (ch === 'P') this.add('plinth', x, z)
+      else if (ch === 'P') this.add('plinth', x, z, 0, 0, 1, 1, 1, 0, ruin)
       if (!far) continue
       if (ch === 'K' || ch === 'J') this.add('shutter', x, z, 0, alongX(c, r) ? 0 : Math.PI / 2, DOOR_S * .9, 1, 1, 0, ruin)
       else if (ch === 'Y') this.add('door', x, z, 0, alongXY(s, c, r) ? 0 : Math.PI / 2, DOOR_S, 1, 1, 0, ruin)
       else if (ch >= 'A' && ch <= 'C') this.add('door', x, z, 0, alongX(c, r) && !solidish(c, r - 1) && !solidish(c, r + 1) ? 0 : Math.PI / 2, DOOR_S, 1, 1, 0, ruin)
-      else if (ch === 'E') this.add('gate', x, z, 0, exitAlongZ(s, c, r) ? 0 : Math.PI / 2, 1, 1, 1, s.L.exitDir)
-      else if ('abc'.includes(ch)) this.add('plate', x, z)
-      else if (ch === '~') { this.add('bridge_frame', x, z); this.add('bridge_pane', x, z) }
+      else if (ch === 'E') this.add('gate', x, z, 0, exitAlongZ(s, c, r) ? 0 : Math.PI / 2, 1, 1, 1, s.L.exitDir, ruin)
+      else if ('abc'.includes(ch)) this.add('plate', x, z, 0, 0, 1, 1, 1, 0, ruin)
+      else if (ch === '~') { for (const n of ['bridge_frame', 'bridge_pane']) this.add(n, x, z, 0, 0, 1, 1, 1, 0, ruin) }
     }
-    if (far) for (const g of s.gates) this.add('turnstile', g.c + .5, g.r + .5, 0, g.horiz ? 0 : Math.PI / 2, .72, .98, .98)
+    if (far) for (const g of s.gates) this.add('turnstile', g.c + .5, g.r + .5, 0, g.horiz ? 0 : Math.PI / 2, .72, .98, .98, 0, ruin)
     return this.clouds
   }
   group() {
-    const o = new THREE.Group()
+    const o = new THREE.Group(), flats: THREE.Object3D[] = o.userData.flats = []      // these have a shadow only once they fly
     for (const [m, g] of this.by) {
       const loose = g.some(g => g.attributes.aC); if (loose) for (const q of g) if (!q.attributes.aC) for (const [k, v] of [['aC', 3], ['aD', 4], ['aS', 3]] as const) q.setAttribute(k, new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * v).fill(k === 'aD' ? 1e9 : 0), v))
-      const e = new THREE.Mesh(mergeGeometries(g), loose ? falling(m) : m); if (loose) { e.customDepthMaterial = fallingShadow; e.geometry.computeBoundingSphere(); e.geometry.boundingSphere!.radius += 3 }
-      e.castShadow = m !== M.glass && m !== M.floor && m !== M.grout; e.receiveShadow = true; if (m === M.glass) e.renderOrder = 5; o.add(e) }
+      const e = new THREE.Mesh(mergeGeometries(g), loose ? falling(m) : m); if (loose) { e.customDepthMaterial = fallingShadow; e.geometry.computeBoundingSphere(); e.geometry.boundingSphere!.radius += 5 }
+      e.castShadow = m !== M.glass && m !== M.floor && m !== M.grout; if (loose && (m === M.floor || m === M.grout)) flats.push(e); e.receiveShadow = true; if (m === M.glass) e.renderOrder = 5; o.add(e) }
     return o
   }
 }
@@ -293,13 +336,17 @@ export class Stage {
   private items: THREE.Object3D[][] = []
   private doors: { o: THREE.Object3D[]; tops: THREE.Mesh[] }[] = []
   private plates: { door: number; at: [number, number]; pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; holo: Agent; ghost: THREE.Material; down: number }[] = []
-  private frame: THREE.Object3D[] = []      // around the way out
+  private marks: THREE.Object3D[] = []      // painted on the floor
+  private flats: THREE.Object3D[] = []
   private heaps: THREE.Object3D[] = []
   entry: THREE.Object3D[] = []      // the door you come in by
   hideMe = false                    // while you are still in the corridor
+  fall = 0                          // seconds since noon
+  /** From here on there is nothing left to stand on, or to be seen under it. */
+  get gone() { return this.fall > .12 }
   private shutters: { id: string; o: THREE.Object3D }[] = []
   private rotors: THREE.Object3D[] = []
-  private sentries: { o: Agent; cone: Cone }[] = []
+  private sentries: { o: Robot; cone: Cone }[] = []
   private belts: { im: THREE.InstancedMesh; runs: Run[]; gap: number; size: number }[] = []
   private rubble: THREE.InstancedMesh[] = []; private rubbleAt: { c: THREE.Vector3; k: number }[][] = []
   private puffs?: THREE.InstancedMesh
@@ -334,12 +381,12 @@ export class Stage {
     const b = new Bake(); this.clouds = b.room(s, false, this.ruin)
     for (let r = 0; r < s.H; r++) for (let c = 0; c < s.W; c++) {
       const ch = s.ch(c, r), x = c + .5, z = r + .5
-      if (ch === 'K' || ch === 'J') { const o = model('shutter'); if (!alongX(c, r)) o.rotation.y = Math.PI / 2; o.scale.y = DOOR_S * .9; add(o, x, z); this.shutters.push({ id: ch, o }) }
-      else if (ch === 'Y') { const o = model('door'); if (!alongXY(s, c, r)) o.rotation.y = Math.PI / 2; o.scale.y = DOOR_S; add(o, x, z); if (Math.hypot(x - s.start[0], z - s.start[1]) < 4) this.entry.push(o) }
+      if (ch === 'K' || ch === 'J') { const o = model('shutter'); if (!alongX(c, r)) o.rotation.y = Math.PI / 2; o.scale.y = DOOR_S * .9; brittle(add(o, x, z), this.ruin); this.shutters.push({ id: ch, o }) }
+      else if (ch === 'Y') { const o = model('door'); if (!alongXY(s, c, r)) o.rotation.y = Math.PI / 2; o.scale.y = DOOR_S; brittle(add(o, x, z), this.ruin); if (Math.hypot(x - s.start[0], z - s.start[1]) < 4) this.entry.push(o) }
       else if (ch === 'E') {
         const o = model('gate', s.L.exitDir ?? 0); if (!exitAlongZ(s, c, r)) o.rotation.y = Math.PI / 2
-        add(o, x, z); this.frame.push(o)
-        const g = new THREE.Mesh(new THREE.PlaneGeometry(.94, .94).rotateX(-Math.PI / 2), glow[s.L.exitDir ?? 0]); add(g, x, z, .012)
+        brittle(add(o, x, z), this.ruin)
+        const g = new THREE.Mesh(new THREE.PlaneGeometry(.94, .94).rotateX(-Math.PI / 2), glow[s.L.exitDir ?? 0]); this.marks.push(add(g, x, z, .012))
       }
     }
 
@@ -348,16 +395,16 @@ export class Stage {
       for (const [c, r] of D.tiles) {
         const d = model('door'), ax = alongX(c, r) && !solidish(c, r - 1) && !solidish(c, r + 1)
         if (!ax) d.rotation.y = Math.PI / 2
-        d.scale.y = DOOR_S; o.push(add(d, c + .5, r + .5))
+        d.scale.y = DOOR_S; o.push(brittle(add(d, c + .5, r + .5), this.ruin))
       }
       const vert = D.tiles.length > 1 ? D.tiles[0][0] === D.tiles[1][0] : true
       for (const k of [-1, 1]) tops.push(add(decal(D.id, .8), D.cx + (vert ? k * .98 : 0), D.cz + (vert ? 0 : k * .98), .014) as THREE.Mesh)
-      this.doors.push({ o, tops })
+      this.doors.push({ o, tops }); this.marks.push(...tops)
       for (const at of D.plates) {
-        const p = add(model('plate'), at[0], at[1]), pad = p.getObjectByName('p_pad') as THREE.Mesh, mat = new THREE.MeshStandardMaterial({ color: '#43224c', roughness: .5 })
+        const p = brittle(add(model('plate'), at[0], at[1]), this.ruin), pad = p.getObjectByName('p_pad') as THREE.Mesh, mat = falling(new THREE.MeshStandardMaterial({ color: '#43224c', roughness: .5 })) as THREE.MeshStandardMaterial
         pad.material = mat
         const t = decal(D.id, .62, '#ffffff'); (t.material as THREE.Material).onBeforeCompile = () => { }; (t.material as THREE.Material).customProgramCacheKey = () => 'plain'
-        t.position.y = .096; pad.add(t)
+        t.position.y = .096; pad.add(t); this.marks.push(t)
         const holo = new Agent(), hm = new THREE.MeshStandardMaterial({ color: DEBT, emissive: DEBT, emissiveIntensity: .55, roughness: .8, transparent: true, opacity: 0 })
         holo.o.traverse(m => { if (m instanceof THREE.Mesh && m !== holo.ring) { m.material = hm; m.castShadow = false } }); holo.o.userData.dressed = -1
         holo.o.visible = false; this.root.add(holo.o)
@@ -367,37 +414,21 @@ export class Stage {
     for (const g of s.gates) {
       const o = model('turnstile', 0); if (!g.horiz) o.rotation.y = Math.PI / 2
       o.scale.set(.98, .72, .98); add(o, g.c + .5, g.r + .5); this.rotors.push(o.getObjectByName('rotor')!)
-      o.traverse(m => { if (m instanceof THREE.Mesh && m.userData.slot === 'glow') m.material = m.parent!.name === 'rotor' ? glow[1].clone() : glow[0] })
+      o.traverse(m => { if (m instanceof THREE.Mesh && m.userData.slot === 'glow') m.material = m.parent!.name === 'rotor' ? glow[1].clone() : glow[0] }); brittle(o, this.ruin)
     }
     this.items = s.items.map(() => [])
-    for (const _ of s.sentryTab) { const cone = new Cone(DEBT); const o = new Agent('sentry'); this.root.add(o.o); this.sentries.push({ o, cone }); this.root.add(cone.mesh) }
+    for (const T of s.sentryTab) { const cone = new Cone(DEBT), o = new Robot(T[s.N], this.ruin); this.root.add(o.o); this.sentries.push({ o, cone }); this.root.add(cone.mesh) }
     if (s.blastTiles.length) this.buildBlast()
     this.buildBelts()
     s.bridges.forEach((B, bi) => B.forEach(([c, r]) => {
-      const m = add(model('bridge_pane'), c + .5, r + .5); b.add('bridge_frame', c + .5, r + .5)
+      const m = brittle(add(model('bridge_pane'), c + .5, r + .5), this.ruin); b.add('bridge_frame', c + .5, r + .5, 0, 0, 1, 1, 1, 0, this.ruin)
       const sh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.26, .26, .05, 3), M.shard, 9); sh.castShadow = true; sh.frustumCulled = false; this.root.add(sh)
       this.panes.push({ b: bi, mesh: m, shards: sh, c, r })
     }))
-    if (s.L.handoff) add(outline(), s.handoffAt[0], s.handoffAt[1], .013)
-    this.root.add(b.group())
+    const all = b.group(); this.flats = all.userData.flats; this.root.add(all)
   }
 
-  /** A painted line around the wall that comes down: beyond it you are safe. */
-  private blastLine() {
-    const T = this.sim.blastTiles, x = T[0][0] + .5, lo = Math.min(...T.map(t => t[1])) + .5, hi = Math.max(...T.map(t => t[1])) + .5, L = hi - lo, len = 2 * L + 2 * Math.PI * BLAST, n = Math.round(len / .5), w = .1
-    const at = (d: number): [number, number, number] => {      // a point on the line and the way it runs
-      d = (d + len) % len; const arc = Math.PI * BLAST
-      if (d < L) return [x + BLAST, lo + d, 0]
-      if (d < L + arc) { const a = (d - L) / BLAST; return [x + Math.cos(a) * BLAST, hi + Math.sin(a) * BLAST, -a] }
-      if (d < 2 * L + arc) return [x - BLAST, hi - (d - L - arc), 0]
-      const a = (d - 2 * L - arc) / BLAST; return [x - Math.cos(a) * BLAST, lo - Math.sin(a) * BLAST, -a]
-    }
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(w, .012, .3), M.hazard, n), o = new THREE.Object3D(); im.receiveShadow = true; im.frustumCulled = false
-    let k = 0; for (let i = 0; i < n; i++) { const [px, pz, a] = at((i + .5) * len / n), ch = this.sim.ch(Math.floor(px), Math.floor(pz)); if ('#=O '.includes(ch)) continue; o.position.set(px, .012, pz); o.rotation.y = a; o.updateMatrix(); im.setMatrixAt(k++, o.matrix) }
-    im.count = k; this.root.add(im)
-  }
   private buildBlast() {
-    this.blastLine()
     const parts: THREE.Mesh[] = []; models.rubble.traverse(o => { if (o instanceof THREE.Mesh) parts.push(o) })
     const T = this.sim.blastTiles
     parts.forEach((p, k) => {
@@ -445,7 +476,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
 
   draw(tf: number, dir: number, live: boolean, real: number, showTrails = true) {
     const s = this.sim, t = clamp(Math.round(tf), 0, s.N), sec = tf / HZ
-    const B = this.bodies(tf, live).filter(b => !(this.hideMe && b.me))
+    const gone = this.gone, B = gone ? [] : this.bodies(tf, live).filter(b => !(this.hideMe && b.me)); for (const m of this.marks) m.visible = !gone
     for (const p of this.plates) p.down = this.soft(tf, 5, t => s.plateDown(p.at, t))
     let n = 0
     for (const b of B) {
@@ -458,7 +489,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
         if (r) { this.lay(tmp2, r); a.grip(tmp); tmp2.position.lerp(tmp.position, reach(b.held)); tmp2.quaternion.slerp(tmp.quaternion, reach(b.held)); tmp2.updateMatrix(); it.parent!.updateWorldMatrix(true, false); m4.copy(it.parent!.matrixWorld).invert().multiply(tmp2.matrix).decompose(it.position, it.quaternion, it.scale) }
       }
     }
-    if (s.L.stranger && s.strange.length) {
+    if (s.L.stranger && s.strange.length && !gone) {
       const a = this.agents[n] ??= this.newAgent(); n++
       a.pose({ ...walker(s.strange, tf, -1), dir: -1, hold: true })
     }
@@ -466,7 +497,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
 
     // resting things
     s.items.forEach((_, i) => {
-      const here = s.rests.filter(r => r.item === i && s.restHere(r, t)), pool = this.items[i]
+      const here = gone ? [] : s.rests.filter(r => r.item === i && s.restHere(r, t)), pool = this.items[i]
       here.forEach((r, k) => {
         const o = pool[k] ??= (() => { const o = model('case', 1); this.root.add(o); return o })()
         dress(o, r.dir); o.visible = true; this.lay(o, r)
@@ -487,11 +518,11 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
       const ghost = due && down < .5 ? smooth(Math.min(tf - due.t0, due.t1 - tf) / 7) : 0      // whoever will have stood here
       p.pad.position.y = -.05 * Math.max(down, ghost)
       const who = B.find(b => Math.hypot(b.x - p.at[0], b.z - p.at[1]) < .62)?.f.dir ?? s.rests.find(r => Math.hypot(r.x - p.at[0], r.z - p.at[1]) < .62 && s.restHere(r, t))?.dir ?? -1
-      const soon = owed.some(d => d.door === p.door && (s.L.handoff || s.seenOpen(d)))
+      const soon = !gone && owed.some(d => d.door === p.door && (s.L.again || s.seenOpen(d)))
       col.set('#43224c'); if (down > .5) col.copy(dirColor(who)); else if (soon) col.lerp(DEBT, .5 + .5 * Math.sin(real * 6))
       p.mat.color.lerp(col, .35); p.mat.emissive.copy(p.mat.color).multiplyScalar(down > .5 ? .45 : soon ? .3 : 0)
-      p.holo.o.visible = ghost > .12
-      if (due && ghost) {
+      p.holo.o.visible = ghost > .12 && !gone
+      if (due && ghost && !gone) {
         p.holo.pose({ x: p.at[0], z: p.at[1], y: .05 + .35 * (1 - ghost), h: Math.atan2(s.doors[p.door].cx - p.at[0], s.doors[p.door].cz - p.at[1]), dir: -1, sec: real, bare: due.dir === -1 })
         p.ghost.opacity = ghost * (.8 + .08 * Math.sin(real * 6))
       }
@@ -512,7 +543,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
     // eyes
     this.sentries.forEach((o, i) => {
       const st = walker(s.sentryTab[i], tf, 1), d = s.L.sentries![i]
-      o.o.pose({ ...st, dir: 1 })
+      o.o.pose(st, this.fall > 0); if (gone) { o.cone.mesh.visible = false; return }
       o.cone.set(s, st, t, d.range ?? 6, d.half ?? .45, .34)
     })
     // where the others are about to be, in the viewer's direction of time
@@ -545,15 +576,15 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
   private heap(at: Boom) {
     const b = new Bake()
     for (const turn of [0, 1, 2, 3]) shards(turn).forEach((p, i) => {
-      const n = i * 7 + turn * 131, a = hash(n) * 6.3, d = Math.sqrt(hash(n + 1)) * 1.15, y = .06 + Math.max(0, .85 - d) * hash(n + 2), c = [at.x + p.c.x * .5, .3, at.z + p.c.z * .5]
+      const n = i * 7 + turn * 131, a = hash(n) * 6.3, d = Math.sqrt(hash(n + 1)) * 1.15, y = GROUND + .05 + Math.max(0, 1 - d) * hash(n + 2), c = [at.x + p.c.x * .5, .3, at.z + p.c.z * .5]
       b.drop(M.wall, { t: at.t + hash(n + 6) * .5, dx: at.x + Math.cos(a) * d - c[0], dy: y - .3, dz: at.z + Math.sin(a) * d - c[2], vy: 3 + hash(n + 3) * 5, spin: 3 + hash(n + 4) * 5, axis: a + Math.PI / 2 }, c, p.g.clone().translate(-p.c.x, -p.c.y, -p.c.z).scale(.85, .85, .85).translate(c[0], c[1], c[2]))
     })
     const g = b.group(); g.visible = false; this.root.add(g); return g
   }
   /** Fire and dust, `s` seconds after noon. The pieces of the building themselves fly in the vertex shader (see materials.ts). */
   drawRuin(s: number) {
-    this.heaps.forEach((h, i) => { h.visible = s > when(this.hits[i].t) + .05 })
-    const down = this.hits.length ? smooth((s - when(this.hits[0].t) - .25) / .7) ** 2 : 0; for (const o of this.frame) o.rotation.z = down * (Math.PI / 2 - .1)
+    this.heaps.forEach((h, i) => { h.visible = s > this.hits[i].t + .05 })
+    for (const f of this.flats) f.castShadow = s > 0
     const im = this.smoke; im.visible = s > 0; if (!im.visible) return
     const booms = [...this.ruin.booms, ...this.hits]; let n = 0
     const put = (x: number, y: number, z: number, size: number, turn: number, heat: number) => {
@@ -561,7 +592,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
       im.setColorAt(n++, heat > .5 ? col.copy(FIRE).lerp(FLASH, heat * 2 - 1) : col.copy(DUST).lerp(FIRE, heat * 2))
     }
     booms.forEach((b, k) => {
-      const age = s - when(b.t); if (age <= 0 || age > 2.8) return
+      const age = s - b.t; if (age <= 0 || age > 2.8) return
       for (let i = 0; i < PUFFS; i++) {
         const q = k * 40 + i, u = age / (1.1 + hash(q) * 1.6); if (u >= 1) continue
         const out = 1 - Math.exp(-age * 5), a = i * 2.4 + k, d = (i % 3 ? .5 + hash(q + 1) * 1.3 : hash(q + 1) * .4) * out * b.size, y = k >= this.ruin.booms.length ? .3 : -.6
@@ -569,8 +600,8 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
       }
     })
     this.clouds.forEach((c, i) => {      // where a piece hits the ground
-      const u = (s - when(c.t) - c.air) / (.7 + hash(i) * .6); if (u <= 0 || u >= 1) return
-      put(c.x, .1 + u * .3, c.z, Math.min(1, u * 8) * (1 - u) * (.16 + hash(i + 7) * .2), hash(i + 3) + u * .2, 0)
+      const u = (s - c.t - c.air) / (.7 + hash(i) * .6); if (u <= 0 || u >= 1) return
+      put(c.x, GROUND + .15 + u * .3, c.z, Math.min(1, u * 8) * (1 - u) * (.16 + hash(i + 7) * .2), hash(i + 3) + u * .2, 0)
     })
     im.count = n; im.instanceMatrix.needsUpdate = true; im.instanceColor!.needsUpdate = true
   }
@@ -590,6 +621,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
           tmp.position.set(c.x + vx * (u + slide) + ex * w, Math.max(rest, c.y + vy * u - g * u * u / 2), c.z + vz * (u + slide) + ez * w)
           tmp.rotation.set(u * (3 + a * 5), u * (b * 4), u * (e * 6 - 3)); tmp.scale.multiplyScalar(.8)
         }
+        if (this.fall > 0) fly(tmp, this.ruin.part(tmp.position.x, tmp.position.y, tmp.position.z, [.3, .3, .3], n), this.fall)
         tmp.updateMatrix(); im.setMatrixAt(i, tmp.matrix)
       }); im.instanceMatrix.needsUpdate = true
     })
@@ -624,13 +656,13 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
   /** A belt is where the clock says it is, so it runs backwards by itself when you do. The arrows say where it will take you now. */
   private drawBelts(tf: number) {
     for (const { im, runs, gap, size } of this.belts) {
-      const slats = gap < 1; let n = 0
+      const slats = gap < 1; let n = 0; im.visible = slats || !this.gone
       for (const q of runs) {
         const off = ((q.way * BELT * tf / HZ) % gap + gap) % gap
         for (let x = q.a + off - gap; x < q.b; x += gap) {
           const a = Math.max(q.a, x), b = Math.min(q.b, x + size); if (b <= a) continue
           const mid = (a + b) / 2, z = q.r + .5, now = Math.hypot(mid + this.root.position.x - pol.uC.value.x, z + this.root.position.z - pol.uC.value.z) < pol.uR.value ? pol.uNew.value : pol.uOld.value
-          tmp.position.set(mid, 0, z); tmp.rotation.set(0, slats || q.way * (now > .5 ? -1 : 1) > 0 ? 0 : Math.PI, 0); slats ? tmp.scale.set(b - a, 1, 1) : tmp.scale.setScalar((b - a) / size); tmp.updateMatrix(); im.setMatrixAt(n++, tmp.matrix)
+          tmp.position.set(mid, 0, z); tmp.rotation.set(0, slats || q.way * (now > .5 ? -1 : 1) > 0 ? 0 : Math.PI, 0); slats ? tmp.scale.set(b - a, 1, 1) : tmp.scale.setScalar((b - a) / size); if (slats && this.fall > 0) fly(tmp, this.ruin.floor(mid, 0, z, n, false), this.fall); tmp.updateMatrix(); im.setMatrixAt(n++, tmp.matrix)
         }
       }
       im.count = n; im.instanceMatrix.needsUpdate = true
@@ -671,7 +703,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
     tmp.rotation.order = 'XYZ'; for (const w of this.birds) w.im.instanceMatrix.needsUpdate = true
   }
 
-  dispose() { this.root.removeFromParent(); this.root.traverse(o => { if (o instanceof THREE.InstancedMesh) o.dispose() }) }
+  dispose() { this.root.removeFromParent(); this.root.traverse(o => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh && o.geometry.attributes.aC) o.geometry.dispose() }) }
 }
 
 class Cone {
@@ -699,6 +731,7 @@ function walker(T: SentryState[], tf: number, own: 1 | -1) {
   const at = (d: number) => T[clamp(j + d, 0, n)], speed = (p: SentryState, q: SentryState, w: number) => Math.hypot(q.x - p.x, q.z - p.z) / w * HZ
   let sx = 0, cx = 0; for (let d = -7; d <= 7; d++) { const h = at(d).h; sx += Math.sin(h); cx += Math.cos(h) }
   return {
+    turned: a.h + (b.h - a.h) * k,
     x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, h: Math.atan2(sx, cx), step: a.step + (b.step - a.step) * k, sec: own * tf / HZ,
     v: speed(at(-8), at(8), 16), acc: own * (speed(a, at(10), 10) - speed(at(-10), a, 10)) * HZ / 10, turn: own * wrap(at(8).h - at(-8).h) / 16 * HZ,
   }

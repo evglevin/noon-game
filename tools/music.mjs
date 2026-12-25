@@ -21,7 +21,7 @@ await p.click('#go'); await p.waitForTimeout(1500); ok('music under the mission 
 
 for (const id of (process.argv[2] ?? '1,4').split(',').map(Number)) {
   await p.evaluate(id => { const n = window.noon; n.play(id - 1); }, id); await p.waitForFunction(() => window.noon.sound.score, null, { timeout: 30000 }); await starts()
-  await p.evaluate(id => { const n = window.noon; n.setSim(n.runBot(n.LEVELS[id - 1], undefined, n.LEVELS[id - 1].handoff ? n.firstRun() : undefined)); n.win() }, id)
+  await p.evaluate(id => { const n = window.noon; n.setSim(n.runBot(n.LEVELS[id - 1], undefined, n.LEVELS[id - 1].again ? n.firstRun() : undefined)); n.win() }, id)
   await p.waitForTimeout(1500); ok(`mission ${id}: replay has music`, await loud() > .01); ok(`mission ${id}: only its own`, await loud('bed') < .01)
   await rest(); let s = await starts(); ok(`mission ${id}: replay plays the recording once`, s.length === 1, s.join(' '))
   await p.waitForTimeout(5000); s = await starts(); ok(`mission ${id}: nothing restarts after the end`, s.length === 0, s.join(' ')); ok(`mission ${id}: calm music after the end`, await loud('bed') > .02)

@@ -13,8 +13,8 @@ for (let i = 0; i < 12; i++) {
   await p.evaluate(i => window.noon.play(i), i); await p.waitForTimeout(1300); await shot(`${id2(i + 1)}-a-start`)
   for (let c = 1; c < L[i].length; c++) {
     if (!['act', 'turn', 'until'].includes(L[i][c - 1][0])) continue
-    await p.evaluate(([i, c]) => { const g = window.noon, l = g.LEVELS[i]; g.play(i); const s = g.runBot(l, l.solution.slice(0, c), l.handoff ? g.firstRun() : undefined); g.setSim(s); g.view.polarity(s.dir === -1) }, [i, c]); await p.waitForTimeout(1100); await shot(`${id2(i + 1)}-b${id2(c)}-after-${L[i][c - 1].join('-')}`)
+    await p.evaluate(([i, c]) => { const g = window.noon, l = g.LEVELS[i]; g.play(i); const s = g.runBot(l, l.solution.slice(0, c), l.again ? g.firstRun() : undefined); g.setSim(s); g.view.polarity(s.dir === -1) }, [i, c]); await p.waitForTimeout(1100); await shot(`${id2(i + 1)}-b${id2(c)}-after-${L[i][c - 1].join('-')}`)
   }
-  await p.evaluate(i => { const g = window.noon, l = g.LEVELS[i]; g.play(i); g.setSim(g.runBot(l, undefined, l.handoff ? g.firstRun() : undefined)); g.win() }, i); await p.waitForTimeout(3500); await shot(`${id2(i + 1)}-c-win`)
+  await p.evaluate(i => { const g = window.noon, l = g.LEVELS[i]; g.play(i); g.setSim(g.runBot(l, undefined, l.again ? g.firstRun() : undefined)); g.win() }, i); await p.waitForTimeout(3500); await shot(`${id2(i + 1)}-c-win`)
 }
 await b.close(); srv.close()

@@ -7,7 +7,7 @@ const srv = createServer((q, r) => { r.setHeader('content-type', 'text/html'); r
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] }), p = await b.newPage({ viewport: { width: 900, height: 900 } }); p.on('pageerror', e => console.log(e.message))
 await p.goto(`http://localhost:${srv.address().port}/?dev`); await p.waitForFunction(() => window.noon); await p.waitForTimeout(2500)
 for (let i = 0; i < +n; i++) {
-  await p.evaluate(([L, t, size]) => { const g = window.noon; g.play(L - 1); const D = g.LEVELS[L - 1], s = g.runBot(D, undefined, D.handoff ? g.firstRun() : undefined); s.undo(s.frames.length - 1 - t); g.setSim(s); g.view.polarity?.(s.dir === -1); const st = g.view.stage; st.center.set(s.x, 0, s.z); st.size.set(size * .1, size); g.view.snap(); g.view.dist = 12 }, [+L, +t0 + i * +dt, +size])
+  await p.evaluate(([L, t, size]) => { const g = window.noon; g.play(L - 1); const D = g.LEVELS[L - 1], s = g.runBot(D, undefined, D.again ? g.firstRun() : undefined); s.undo(s.frames.length - 1 - t); g.setSim(s); g.view.polarity?.(s.dir === -1); const st = g.view.stage; st.center.set(s.x, 0, s.z); st.size.set(size * .1, size); g.view.snap(); g.view.dist = 12 }, [+L, +t0 + i * +dt, +size])
   await p.waitForTimeout(out.endsWith('.mp4') ? (i ? 60 : 1500) : 1500); await p.screenshot({ path: `${dir}/${String(i).padStart(3, '0')}.png`, clip: { x: 250, y: 200, width: 400, height: 420 } })
 }
 if (out.endsWith('.mp4')) execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', dir + '/%03d.png', '-vf', 'scale=720:-2', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out])

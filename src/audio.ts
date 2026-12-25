@@ -81,7 +81,6 @@ export class Sound {
       win: this.buf(3.4, t => { let s = 0;[196, 293.7, 392, 493.9, 587.3].forEach((f, i) => { const q = t - i * .09; if (q > 0) s += Math.sin(T * f * q) * Math.exp(-q * 1.5) }); return s * .17 }),
       tick: this.buf(.07, t => (Math.sin(T * 1500 * t) + low(.8) * .6) * Math.exp(-t * 95) * .5),
       noon: this.buf(4.5, t => { let s = 0;[[.5, .5, .5], [1, 1, .8], [1.19, .55, 1.2], [1.5, .4, 1.5], [2, .6, 1.8], [2.52, .3, 2.6], [3.01, .2, 3.4]].forEach(([f, a, d]) => s += Math.sin(T * 196 * f * t) * a * Math.exp(-t * d)); return s * Math.min(1, t * 400) * .22 }),      // a bell
-      alarm: this.buf(.62, t => { const f = 415 + 70 * Math.sin(Math.PI * t / .62), w = T * f * t; return (Math.sin(w) + .45 * Math.sin(3 * w) + .2 * Math.sin(5 * w)) * Math.sin(Math.PI * t / .62) ** .6 * .3 }),
       ui: this.buf(.05, t => Math.sin(T * 700 * t) * Math.exp(-t * 90) * .3),
     }
   }

@@ -33,15 +33,15 @@ describe('doors that open by themselves', () => {
   })
   it('it closes on whoever dawdles in the doorway', () => { expect(() => runBot(LEVELS[3], [['go', 9.3, 4], ['until', 3.2], ['go', 10.5, 4], ['until', 9]])).toThrow(/^door/) })
   it('says when it will open', () => {
-    expect(runBot(LEVELS[3], [['go', 9.3, 4]]).prompt()?.label).toBe('Closed until 12:00:03'); expect(runBot(LEVELS[3], [['go', 9.3, 4], ['until', 8]]).prompt()?.label).toBe('Closed. Hold plate A')
+    expect(runBot(LEVELS[3], [['go', 9.3, 4]]).prompt()?.label).toBe('Closed until 11:59:52'); expect(runBot(LEVELS[3], [['go', 9.3, 4], ['until', 8]]).prompt()?.label).toBe('Closed. Hold plate A')
     expect(runBot(LEVELS[4], [['go', 18.7, 4]]).prompt()?.label).toBe('Closed until 11:59:55')
   })
 })
 describe('the case', () => {
   const ghost = () => shift(runBot(LEVELS[0]).frames)
-  it('goes all the way round in your hand, and is handed over only once', () => {
+  it('goes all the way round in your hand and out of the building, and is out of it only between the plinth and the vault', () => {
     let had = false
-    for (const L of LEVELS) { const s = new Sim(L, L.handoff ? ghost() : undefined); expect(s.carry >= 0, `${L.name}: start`).toBe(had); const e = runBot(L, undefined, L.handoff ? ghost() : undefined); had = e.carry >= 0; expect(had, `${L.name}: end`).toBe(L.id !== 10 && L.id !== 12) }
+    for (const L of LEVELS) { const s = new Sim(L, L.again ? ghost() : undefined); expect(s.carry >= 0, `${L.name}: start`).toBe(had); const e = runBot(L, undefined, L.again ? ghost() : undefined); had = e.carry >= 0; expect(had, `${L.name}: end`).toBe(L.id !== 10) }
   })
   it('holds a plate, and a door, for as long as it lies there', () => {
     const s = runBot(LEVELS[4]), r = s.rests[0]; expect(s.rests.length).toBe(1)
@@ -59,13 +59,19 @@ describe('the case', () => {
   })
 })
 describe('the last mission works around different first runs', () => {
+  it('the case is there for your first self, and you walk out with yours', () => {
+    const L = LEVELS[11], g = shift(runBot(LEVELS[0], [['go', 8.5, 8.5], ['act'], ['go', 10.5, 9], ['act'], ['wait', 1], ['act'], ['go', 12.2, 8], ['wait', 1.2], ['go', 24.5, 8]]).frames), s = new Sim(L, g)
+    for (let t = 0; t <= g[g.length - 1].t; t++) expect(s.rests.filter(r => s.restHere(r, t)).length, `${t}`).toBe((s.byTick[t].find(f => f.tau < 0)?.carry ?? -1) >= 0 ? 0 : 1)
+    const c = runBot(L, [...L.solution.slice(0, 5), ['go', 4.5, 7.5], ['act'], ['go', 8, 8.5]], g); expect(c.carry).toBe(-1); expect(c.prompt()?.label).toMatch(/^Your earlier self takes this case at 11:59:3/)
+    expect(c.goalState()[0]).toMatchObject({ ok: false, text: 'Carry the case' })
+  })
   const runs: [string, Cmd[]][] = [
     ['picking the case up from the side', [['go', 7.7, 8.5], ['act'], ['go', 12.2, 8], ['wait', 1.2], ['go', 24.5, 8]]],
     ['a slow start', [['wait', 6], ['go', 8.5, 8.5], ['act'], ['go', 12.2, 8], ['wait', 1.2], ['go', 24.5, 8]]],
   ]
   for (const [name, cmds] of runs) it(name, () => {
     const g = shift(runBot(LEVELS[0], cmds).frames), end = g[g.length - 1].t / HZ, L = LEVELS[11]
-    const s = runBot(L, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ['turn', '1'], ['go', 4.5, 4.5], ['go', 8.5, 8.5], ['act'], ['go', 11.2, 6.6], ['until', end + .5], ['go', 24.5, 7.7]], g)
-    expect(s.handoffAt).toEqual([8.5, 8.5]); expect(s.handoffDone()).toBe(true); expect(s.status, s.blocked()).toBe('win')
+    const s = runBot(L, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ['turn', '1'], ['go', 4.5, 6.6], ['go', 11.2, 6.6], ['until', end + .5], ['go', 24.5, 7.7]], g)
+    expect(s.carry).toBe(0); expect(s.status, s.blocked()).toBe('win')
   })
 })

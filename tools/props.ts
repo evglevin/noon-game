@@ -1,10 +1,10 @@
 // Every prop in the game's lighting and materials, at the sizes the game uses.
-//   props.html?glb=/props.glb&watchman=/watchman.glb&view=objects|architecture&inv
+//   props.html?glb=/props.glb&robot=/robot.glb&view=objects|architecture&inv
 import * as THREE from 'three'
 import { loadModels, loadProps, model, has, wallTile } from '/src/world.ts'
 import { M, pol } from '/src/materials.ts'
 const q = new URLSearchParams(location.search), view = q.get('view') ?? 'objects', W = innerWidth, H = innerHeight
-await loadModels(); if (q.get('glb')) await loadProps(q.get('glb')!); if (q.get('watchman')) await loadProps(q.get('watchman')!)
+await loadModels(); if (q.get('glb')) await loadProps(q.get('glb')!); if (q.get('robot')) await loadProps(q.get('robot')!)
 if (q.has('inv')) pol.uNew.value = pol.uOld.value = 1
 const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c') as HTMLCanvasElement, antialias: true })
 r.setPixelRatio(2); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping
