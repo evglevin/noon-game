@@ -22,7 +22,7 @@ export class Strip {
     g.globalAlpha = 1; g.fillRect(X(s.noon) - (s.noon === N ? 0 : s.noon ? 2 : 4), y0 - 14, 4, y1 - y0 + 18)      // noon
 
     // scheduled things
-    for (const [id, iv] of Object.entries(s.L.sched ?? {})) for (const [a, b] of iv) {
+    for (const [id, iv] of Object.entries(s.L.sched ?? {})) if (id !== 'E') for (const [a, b] of iv) {      // the entrance goes with the shutter
       const xa = X(a * HZ), xb = X(b * HZ)
       g.fillStyle = fg; g.globalAlpha = .13; g.fillRect(xa, y0 - 8, xb - xa, y1 - y0 + 10); g.globalAlpha = .8
       g.textAlign = 'left'; const lab = s.L.schedName?.[id] ?? 'shutter open'; if (xb - xa > g.measureText(lab).width + 12) g.fillText(lab, xa + 6, y1 - 7); g.globalAlpha = 1

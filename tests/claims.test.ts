@@ -5,19 +5,17 @@ import { runBot } from '../src/bot'
 import { HZ, Sim, type Cmd } from '../src/sim'
 const ghost = () => runBot(LEVELS[0]).frames.map(f => ({ ...f, t: f.t + GHOST_OFFSET * HZ }))
 const run = (id: number, cmds: Cmd[]) => { try { const s = runBot(LEVELS[id - 1], cmds, id === 12 ? ghost() : undefined); return s.status === 'win' ? 'win' : s.blocked() || 'stuck' } catch (e) { return (e as Error).message } }
-const end12: Cmd[] = [['turn', '1'], ['go', 4.5, 6.6], ['go', 11.8, 6.6], ['until', 16], ['go', 24.5, 7.7]]
+const end12: Cmd[] = [['turn', '1'], ['go', .5, 8]]
 describe('what the hints say is true', () => {
-  it('12: standing on the plate straight away leaves the door open behind your first self', () => {
+  it('12: standing on the plate straight away and leaving once your first self is through is enough', () => {
     expect(run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ...end12])).toBe('win') })
-  it('12: arriving late and staying longer does not', () => {
-    const r = run(12, [['until', 15], ['go', 12.5, 4.5], ['until', 8], ['go', 9.5, 2.5], ['until', 2], ...end12]); console.log('late:', r); expect(r).not.toBe('win') })
-  it('12: inverting the moment the shutter opens is too late', () => {
+  it('12: turning around the moment the entrance opens is too late', () => {
     const r = run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 8.9], ...end12]); console.log('at once:', r); expect(r).not.toBe('win') })
   it('2: turning around at once works, and so does saving up a few seconds first', () => {
     const m = (w: number): Cmd[] => [['wait', w], ['turn', '1'], ['go', 15.2, 3.7], ['go', 21.5, 3.7]]
     for (const w of [0, 2, 4]) expect(run(2, m(w)), `${w}`).toBe('win') })
   it('12: there is room for error in when to turn around', () => {
-    for (const t of [1, 3, 5, 6.5]) expect(run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', t], ...end12]), `${t}`).toBe('win') })
+    for (const t of [1, 3, 4, 5.5]) expect(run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', t], ...end12]), `${t}`).toBe('win') })
   it('7: the bridge is broken until the clock is back at your first crossing, and there is room for error', () => {
     const L = LEVELS[6], s = runBot(L), [there, back] = s.crosses; expect([there.dir, back.dir]).toEqual([-1, 1]); expect([s.bridgeUp(0, there.lo - 1), s.bridgeUp(0, there.lo), s.bridgeUp(0, back.hi + 1)]).toEqual([false, true, false])
     const at = (k: number, w: number): Cmd[] => L.solution.map((c, i) => i === k ? ['until', w] : c)

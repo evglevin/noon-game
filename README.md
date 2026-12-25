@@ -40,7 +40,7 @@ The main menu also has a full screen icon (top right) and Reset progress.
 - The rooms form a ring. You run through a corridor from each way out to the next room and arrive in the same direction in
   time as you left. The building blows up at noon in every mission, so each has its own last seconds before that, and
   the clock winds to the start of the next room in the corridor. Mission 12 is the first room again, in the first room's
-  own seconds. `at` and `way` in `src/levels.ts` lay the ring out, `src/ring.ts` turns a `way`
+  own seconds and the few before them, when the entrance is not locked yet. That is the way out of the building. `at` and `way` in `src/levels.ts` lay the ring out, `src/ring.ts` turns a `way`
   into tiles and a path, `src/building.ts` builds everything around the current room, with one tower and its sundial for the whole building, and `tests/ring.test.ts` checks that
   nothing overlaps and that directions carry over.
 - Mission 9's belts are a function of the clock like everything else, so they run the other way when you are inverted.

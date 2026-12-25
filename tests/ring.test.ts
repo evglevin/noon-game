@@ -21,7 +21,8 @@ describe('the ring', () => {
   })
   it('comes back to the first room, in the same seconds', () => {
     expect(LEVELS[11].at).toEqual(LEVELS[0].at); const a = new Sim(LEVELS[0]), b = new Sim(LEVELS[11]); expect([a.noon, b.noon]).toEqual([a.N, b.N])
-    expect(LEVELS[11].map.join('\n').replace('S', '.')).toBe(LEVELS[0].map.join('\n').replace(/[Si]/g, '.'))
+    // but now you leave by the door you once came in by
+    expect(LEVELS[11].map.join('\n').replace('S', '.').replace(/[EZ]/g, c => c === 'E' ? 'Y' : 'E')).toBe(LEVELS[0].map.join('\n').replace(/[Si]/g, '.'))
   })
   it('nothing stands in the way of anything else', () => {
     const taken = new Map<string, string>()

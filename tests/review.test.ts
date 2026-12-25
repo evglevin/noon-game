@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { LEVELS, GHOST_OFFSET } from '../src/levels'
 import { runBot } from '../src/bot'
-import { HZ, Sim, type Cmd, type Frame } from '../src/sim'
+import { HZ, Sim, clock, type Cmd, type Frame } from '../src/sim'
 const shift = (fr: Frame[]) => fr.map(f => ({ ...f, t: f.t + GHOST_OFFSET * HZ }))
 
 describe('doors', () => {
@@ -59,6 +59,12 @@ describe('the case', () => {
   })
 })
 describe('the last mission works around different first runs', () => {
+  it('the entrance is open until your first self walks in, and only then', () => {
+    const L = LEVELS[11], g = shift(runBot(LEVELS[0]).frames), s = new Sim(L, g), t = g[0].t; for (const r of [7, 8]) expect([s.solid(0, r, t - 1), s.solid(0, r, t), s.solid(0, r, s.N), s.solid(24, r, t)]).toEqual([false, true, true, true])
+    expect(clock(t, s.noon)).toBe('11:59:35'); const e = runBot(L, undefined, g); expect(e.x).toBeLessThan(1); expect(e.t).toBeLessThan(t)
+    const open = runBot(L, [['go', 9.5, 2.5], ['until', 4], ['turn', '1'], ['go', .5, 8]], g); expect(open.status).toBe('play'); expect(open.blocked()).toMatch(/^Door A was open/)      // not without having held the door
+    const n = e.frames.length, at = e.t; e.walkOff([[-3, 8]]); expect(e.t).toBe(at); expect(e.frames.length).toBe(n + e.N - at); expect(e.frames.at(-1)!.x).toBeCloseTo(-3); expect(e.frames.at(-1)!.carry).toBe(0)
+  })
   it('the case is there for your first self, and you walk out with yours', () => {
     const L = LEVELS[11], g = shift(runBot(LEVELS[0], [['go', 8.5, 8.5], ['act'], ['go', 10.5, 9], ['act'], ['wait', 1], ['act'], ['go', 12.2, 8], ['wait', 1.2], ['go', 24.5, 8]]).frames), s = new Sim(L, g)
     for (let t = 0; t <= g[g.length - 1].t; t++) expect(s.rests.filter(r => s.restHere(r, t)).length, `${t}`).toBe((s.byTick[t].find(f => f.tau < 0)?.carry ?? -1) >= 0 ? 0 : 1)
@@ -70,8 +76,8 @@ describe('the last mission works around different first runs', () => {
     ['a slow start', [['wait', 6], ['go', 8.5, 8.5], ['act'], ['go', 12.2, 8], ['wait', 1.2], ['go', 24.5, 8]]],
   ]
   for (const [name, cmds] of runs) it(name, () => {
-    const g = shift(runBot(LEVELS[0], cmds).frames), end = g[g.length - 1].t / HZ, L = LEVELS[11]
-    const s = runBot(L, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ['turn', '1'], ['go', 4.5, 6.6], ['go', 11.2, 6.6], ['until', end + .5], ['go', 24.5, 7.7]], g)
+    const g = shift(runBot(LEVELS[0], cmds).frames), L = LEVELS[11]
+    const s = runBot(L, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ['turn', '1'], ['go', .5, 8]], g)
     expect(s.carry).toBe(0); expect(s.status, s.blocked()).toBe('win')
   })
 })

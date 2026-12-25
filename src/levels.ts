@@ -14,7 +14,8 @@ import type { LevelDef } from './sim'
 // that happens. The even ones are left inverted: their way out unlocks at the moment you come in, so you have to be there
 // before the clock is back at it. You start going forward at the beginning of a strip, or inverted at noon. The clock winds
 // to the start of the next room in the corridor; there are turnstiles there too. The eleventh room is entered in the middle
-// of its strip (`from`), and the twelfth is the first room again, in the first room's seconds.
+// of its strip (`from`), and the twelfth is the first room again, in the first room's
+// seconds and the few before them, when the entrance is not locked yet: that is the way out of the building.
 
 export const LEVELS: LevelDef[] = [
   {
@@ -254,15 +255,16 @@ export const LEVELS: LevelDef[] = [
       '#......#....a...#        ',
       '####K####=======#########',
       '#............#..........#',
-      'Y............A..........E',
-      'Y............A..........E',
+      'E............A..........Z',
+      'E............A..........Z',
       '#............#..........#',
       '#########################',
     ],
-    sched: { K: [[0, 9]] },
-    brief: ['The first room again. The same seconds. This time you\'re the stranger behind the glass.', 'Hold the door for your earlier self. Then get out with the case before noon.'],
-    hint: ['Step onto plate A right away. Stay until you see your earlier self back through the door. The door will still be open when you follow them out.', 'After the shutter opens, let the clock run back several more seconds. Then go through the turnstile again. Get through the shutter before it closes at 11:59:35. Stay out of your earlier self\'s way and follow them out.'],
-    solution: [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ['turn', '1'], ['go', 4.5, 6.6], ['go', 11.8, 6.6], ['until', 16], ['go', 24.5, 7.7]],
+    sched: { K: [[0, 9]], E: [[0, 9]] }, schedName: { K: 'shutter and entrance open' },      // the entrance locks as your first self walks in
+    brief: ['The first room again. The same seconds. This time you\'re the stranger behind the glass.', 'Hold the door for your earlier self. Then get out with the case.'],
+    hint: ['Step onto plate A right away. Stay there until your earlier self has walked backwards all the way through door A.', 'The entrance locked at 11:59:35, when you first walked in. Before that, it was open. Let the clock run back to about 11:59:30. Then go through the turnstile and run out through the entrance before it locks.'],
+    late: 'The entrance locked at 11:59:35. You need to get out through it before then.',
+    solution: [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 4], ['turn', '1'], ['go', .5, 8]],
   },
 ]
 /** Both the first mission and the last end at noon, so this is where the first sits inside the last. */

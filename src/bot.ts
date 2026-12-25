@@ -55,7 +55,7 @@ export function runBot(L: LevelDef, cmds: Cmd[] = L.solution, ghost?: Frame[]): 
 }
 
 function route(s: Sim, x: number, z: number): [number, number][] | null {
-  const ok = (c: number, r: number) => !'#= OYP123'.includes(s.ch(c, r))
+  const ok = (c: number, r: number) => !'#= OYZP123'.includes(s.ch(c, r))
   const S = [Math.floor(s.x), Math.floor(s.z)], G = [Math.floor(x), Math.floor(z)]
   const key = (c: number, r: number) => r * 100 + c
   const from = new Map<number, number>([[key(S[0], S[1]), -1]]), q = [S]

@@ -167,7 +167,7 @@ export function wallTile(x: number, z: number, y0: number, y1: number, grow = 0,
   return g.translate(gate[0], y1, gate[1])
 }
 
-const SOLID = '#=ABC123KJXY'
+const SOLID = '#=ABC123KJXYZ'
 /** Does the wall a way in or a way out is set in run along x? */
 const alongXY = (s: Sim, c: number, r: number) => r === 0 || r === s.H - 1
 const exitAlongZ = (s: Sim, c: number, r: number) => s.ch(c, r - 1) === 'E' || s.ch(c, r + 1) === 'E'
@@ -345,6 +345,7 @@ export class Stage {
   /** From here on there is nothing left to stand on, or to be seen under it. */
   get gone() { return this.fall > .12 }
   private shutters: { id: string; o: THREE.Object3D }[] = []
+  private others: THREE.Object3D[] = []      // the door your first self leaves by
   private rotors: THREE.Object3D[] = []
   private sentries: { o: Robot; cone: Cone }[] = []
   private belts: { im: THREE.InstancedMesh; runs: Run[]; gap: number; size: number }[] = []
@@ -383,8 +384,10 @@ export class Stage {
       const ch = s.ch(c, r), x = c + .5, z = r + .5
       if (ch === 'K' || ch === 'J') { const o = model('shutter'); if (!alongX(c, r)) o.rotation.y = Math.PI / 2; o.scale.y = DOOR_S * .9; brittle(add(o, x, z), this.ruin); this.shutters.push({ id: ch, o }) }
       else if (ch === 'Y') { const o = model('door'); if (!alongXY(s, c, r)) o.rotation.y = Math.PI / 2; o.scale.y = DOOR_S; brittle(add(o, x, z), this.ruin); if (Math.hypot(x - s.start[0], z - s.start[1]) < 4) this.entry.push(o) }
+      else if (ch === 'Z') { const o = model('door'); o.rotation.y = Math.PI / 2; o.scale.y = DOOR_S; brittle(add(o, x, z), this.ruin); this.others.push(o) }
       else if (ch === 'E') {
-        const o = model('gate', s.L.exitDir ?? 0); if (!exitAlongZ(s, c, r)) o.rotation.y = Math.PI / 2
+        const front = !!s.L.sched?.E, o = front ? model('door') : model('gate', s.L.exitDir ?? 0); if (front ? !alongXY(s, c, r) : !exitAlongZ(s, c, r)) o.rotation.y = Math.PI / 2
+        if (front) { o.scale.y = DOOR_S; this.shutters.push({ id: ch, o }) }      // the entrance, which locks
         brittle(add(o, x, z), this.ruin)
         const g = new THREE.Mesh(new THREE.PlaneGeometry(.94, .94).rotateX(-Math.PI / 2), glow[s.L.exitDir ?? 0]); this.marks.push(add(g, x, z, .012))
       }
@@ -476,14 +479,14 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
 
   draw(tf: number, dir: number, live: boolean, real: number, showTrails = true) {
     const s = this.sim, t = clamp(Math.round(tf), 0, s.N), sec = tf / HZ
-    const gone = this.gone, B = gone ? [] : this.bodies(tf, live).filter(b => !(this.hideMe && b.me)); for (const m of this.marks) m.visible = !gone
+    const gone = this.gone, B = this.bodies(gone ? Math.min(tf, s.N) : tf, live).filter(b => gone ? b.z > s.H + 2 : !(this.hideMe && b.me)); for (const m of this.marks) m.visible = !gone
     for (const p of this.plates) p.down = this.soft(tf, 5, t => s.plateDown(p.at, t))
     let n = 0
     for (const b of B) {
       const a = this.agents[n] ??= this.newAgent(); n++
       const onPlate = this.plates.find(p => Math.hypot(p.at[0] - b.x, p.at[1] - b.z) < .4)
       const onE = this.sim.pedestal && Math.hypot(this.sim.pedestal[0] - b.x, this.sim.pedestal[1] - b.z) < .5
-      a.pose({ ...b, dir: b.f.dir, y: onE ? .42 : onPlate ? .1 - .05 * onPlate.down : 0 })
+      a.pose({ ...b, dir: b.f.dir, y: onE ? .42 : onPlate ? .1 - .05 * onPlate.down : b.z > s.H ? -1.12 : b.x < -1 ? Math.max(-1.12, (b.x + 1) * .5) : 0 })      // down the front steps, and on the ground outside
       if (b.f.carry >= 0 && b.held >= 0 && b.held < 10) {           // still on its way up from the floor
         const r = s.rests.find(r => r.item === b.f.carry && b.f.tau >= r.tauEnd && b.f.tau - r.tauEnd < 12), it = a.bag!
         if (r) { this.lay(tmp2, r); a.grip(tmp); tmp2.position.lerp(tmp.position, reach(b.held)); tmp2.quaternion.slerp(tmp.quaternion, reach(b.held)); tmp2.updateMatrix(); it.parent!.updateWorldMatrix(true, false); m4.copy(it.parent!.matrixWorld).invert().multiply(tmp2.matrix).decompose(it.position, it.quaternion, it.scale) }
@@ -528,6 +531,7 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
       }
     }
     for (const h of this.shutters) sink(h.o, this.soft(tf, 12, t => s.schedOpen(h.id, t)))
+    for (const o of this.others) sink(o, this.soft(tf, 8, t => s.byTick[t].some(f => f.tau < 0 && Math.hypot(f.x - o.position.x, f.z - o.position.z) < 2)))
 
     s.gates.forEach((g, i) => {
       let spin = 0, d0 = 1

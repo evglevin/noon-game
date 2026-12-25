@@ -194,9 +194,9 @@ export class Sim {
 
   solid(c: number, r: number, t: number): boolean {
     const ch = this.ch(c, r)
-    if (ch === '#' || ch === '=' || ch === 'Y' || ch === ' ' || ch === 'O' || ch === 'P') return true
+    if (ch === '#' || ch === '=' || ch === 'Y' || ch === 'Z' || ch === ' ' || ch === 'O' || ch === 'P') return true
     if (ch >= 'A' && ch <= 'C') { const d = this.doorIdx(ch); return !this.doorOpen(d, t) }
-    if (ch === 'K' || ch === 'J') return !this.schedOpen(ch, t)
+    if (ch === 'K' || ch === 'J' || (ch === 'E' && this.L.sched?.E)) return !this.schedOpen(ch, t)      // most ways out never shut
     if (ch === 'X') return t < this.blastTick()
     if (ch === '~') return !this.bridgeUp(this.bridgeAt(c, r), t)
     return false
@@ -339,7 +339,7 @@ export class Sim {
         if (this.overlaps(c, r, px, pz)) {
           if (ch >= 'A' && ch <= 'C') continue                       // a door that closes on somebody is dealt with in after()
           if (ch === '~') { if (Math.floor(px) === c && Math.floor(pz) === r) return this.die('fall'); continue }      // whoever has stepped off is safe, even with a heel over the edge
-          if (ch === 'K' || ch === 'J') { this.die('crush'); return }
+          if (ch === 'K' || ch === 'J' || ch === 'E') { this.die('crush'); return }
           if (ch === 'X') { this.die('blast'); return }
         }
         const nx = clamp(this.x, c, c + 1), nz = clamp(this.z, r, r + 1)
@@ -466,6 +466,17 @@ export class Sim {
   }
 
   private die(c: FailCode) { this.status = 'fail'; this.fail = c }
+
+  /** What you did once you were out, for looking back at it: along `path`, and there you stay. The clock of the mission itself does not move. */
+  walkOff(path: [number, number][]) {
+    let { x, z, h, steps } = this, i = 0
+    for (let t = this.t + this.dir; t >= 0 && t <= this.N; t += this.dir) {
+      const p = path[i], dx = p ? p[0] - x : 0, dz = p ? p[1] - z : 0, l = Math.hypot(dx, dz), v = SPEED / HZ
+      if (p) { const k = Math.min(1, v / l); x += dx * k; z += dz * k; h += wrap(Math.atan2(dx, dz) - h) * .2; steps += l * k / cycle(SPEED); if (l <= v) i++ }
+      const f: Frame = { t, dir: this.dir, x, z, h, step: steps, carry: this.carry, ride: 0, req: -1, exp: 0, tau: this.frames.length, slip: this.slip }
+      this.frames.push(f); this.byTick[t].push(f); this.segs[this.segs.length - 1].frames.push(f)
+    }
+  }
 
   /** Un-live n frames of personal time. */
   undo(n: number) {

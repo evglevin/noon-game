@@ -78,7 +78,7 @@ function load(i: number, keepTips = false, inv?: boolean) {
 const seenOpen = () => sim.L.due ? sim.debts.filter(d => sim.seenOpen(d)).length : 0
 function resetMem() {
   actEdge = false
-  mem = { t: sim.t, doors: sim.doors.map((_, i) => sim.doorOpen(i, sim.t)), plates: sim.doors.flatMap((d, i) => d.plates.map(p => sim.padDown(i, p, sim.t))), sched: ['K', 'J'].map(k => sim.schedOpen(k, sim.t)), steps: new Map(), seen: seenOpen(), owed: sim.owed.length, paid: sim.debts.length - sim.owed.length, carry: sim.carry, dir: sim.dir, cross: 0, note: sim.note, fall: (sim.t - sim.noon) / HZ }
+  mem = { t: sim.t, doors: sim.doors.map((_, i) => sim.doorOpen(i, sim.t)), plates: sim.doors.flatMap((d, i) => d.plates.map(p => sim.padDown(i, p, sim.t))), sched: ['K', 'J', 'E'].map(k => sim.schedOpen(k, sim.t)), steps: new Map(), seen: seenOpen(), owed: sim.owed.length, paid: sim.debts.length - sim.owed.length, carry: sim.carry, dir: sim.dir, cross: 0, note: sim.note, fall: (sim.t - sim.noon) / HZ }
 }
 /** Out of this room and through the corridor to the next one, in the same direction in time, while the clock winds to the moment that one starts at. */
 function onward() {
@@ -128,7 +128,7 @@ const OUT = 10 * HZ
 function startReplay(menuLoop = false) {
   const fr = [...sim.ghosts, ...sim.segs].flatMap(g => [g.from, g.frames[g.frames.length - 1].t])
   rep = { t: 0, dir: 1, lo: menuLoop ? 0 : Math.max(0, Math.min(...fr) - 20), hi: menuLoop ? sim.N : Math.min(sim.N, Math.max(...fr) + 40), rest: 0 }
-  if (mode === 'win' && sim.L.again) { rep.hi = sim.N + OUT; rep.t = Math.max(sim.t, sim.N - 4 * HZ); resetMem(); mem.fall = -4; return }      // out in time: now look back at what you got out of
+  if (mode === 'win' && sim.L.again) { rep.hi = sim.N + OUT; rep.t = sim.t; resetMem(); mem.fall = (rep.t - sim.noon) / HZ; return }      // out in time: now look back at what you got out of
   rep.t = rep.lo; resetMem(); mem.fall = (rep.t - sim.noon) / HZ
 }
 
@@ -238,10 +238,11 @@ function win() {
   store(); sound.play('win'); show('win', true); show('w-again', true); tipUntil = 0
   $('w-title').textContent = L.id === 12 ? 'You\'re out' : 'What happened'
   const said = L.id === 12
-    ? 'You were the stranger who held the door. The case and the code inside are safe. Behind you, the building blew up at exactly noon.'
+    ? 'You were the stranger who held the door. You left through the entrance before it locked. The case and the code inside are safe.'
     : L.id === 1 ? 'A stranger held the door for you. They were walking backwards.' : L.id === 10 ? 'The case is in the next room\'s vault. Go and get it.' : ''
   $('w-text').textContent = said; $('w-text').hidden = $('w-title').hidden = !said      // with nothing to say, the replay speaks for itself
   $('w-next').textContent = L.id === 12 ? 'Back to missions' : 'Next mission'; $('w-flip').textContent = 'Watch in reverse'
+  if (L.again) sim.walkOff([[-3.8, 8], [-4.4, 11], [-2.5, 13.8], [4.2, 14.8], [4.3, 14.6]])      // down the steps and clear of what is coming, and turn round
   startReplay(); view.polarity(false, sim.x, sim.z)
 }
 function missed() {
@@ -283,7 +284,7 @@ function worldSounds(t: number, dir: 1 | -1, live: boolean) {
   const T = Math.round(clamp(t, 0, sim.N)); if (T === mem.t && !live) return
   sim.doors.forEach((_, i) => { const o = sim.doorOpen(i, T); if (o !== mem.doors[i]) { sound.play('door', dir, .6); mem.doors[i] = o } })
   let k = 0; for (const [i, d] of sim.doors.entries()) for (const p of d.plates) { const o = sim.padDown(i, p, T); if (o !== mem.plates[k]) { sound.play('plate', dir, .6, o ? 1 : .8); mem.plates[k] = o } k++ }
-  ;['K', 'J'].forEach((id, i) => { const o = sim.schedOpen(id, T); if (o !== mem.sched[i]) { sound.play('door', dir, .9, .7); mem.sched[i] = o } })
+  ;['K', 'J', 'E'].forEach((id, i) => { const o = sim.schedOpen(id, T); if (o !== mem.sched[i]) { sound.play('door', dir, .9, .7); mem.sched[i] = o } })
   if (sim.blastTiles.length) { const b = sim.blastTick(); if ((mem.t - b) * (T - b) <= 0 && mem.t !== T) { sound.play('blast', dir, 1); if (!calm) view.shake = 2.2 } }
   for (const b of view.stage!.bodies(T, live)) { const s = Math.floor(b.step * 2); const m = mem.steps.get(b.seg); if (m !== undefined && m !== s && b.v > .6) sound.play('step', b.me ? 1 : (b.f.dir * (live ? sim.dir : dir)) as 1 | -1, b.me ? .5 : .28, .92 + (s % 3) * .07); mem.steps.set(b.seg, s) }
   mem.t = T
@@ -300,7 +301,7 @@ function advance(dt: number) {
   if (mode === 'walk') { sound.rest(true); sound.stop(.8); sound.rumble(0); walking(dt); document.body.classList.toggle('inv', view.inv); return }
   let tf = sim.t, dir: number = sim.dir, live = false
   if (mode === 'menu' || mode === 'win' || mode === 'demo') {
-    const pace = (rep.hi - rep.lo) / HZ > 24 && rep.t < sim.N - 5 * HZ ? 1.5 : 1, end = rep.dir === 1 ? rep.hi : rep.lo
+    const pace = mode === 'win' && sim.L.again && rep.t > sim.t + 6 * HZ && rep.t < sim.N - 3 * HZ ? 8 : (rep.hi - rep.lo) / HZ > 24 && rep.t < sim.N - 5 * HZ && !sim.L.again ? 1.5 : 1, end = rep.dir === 1 ? rep.hi : rep.lo
     if (rep.t !== end) { rep.t = clamp(rep.t + rep.dir * dt * HZ * (mode === 'menu' ? 1 : pace), rep.lo, rep.hi); rep.rest = 0 }
     else if (mode === 'menu' && (rep.rest += dt) > 1.3) rep.t = rep.lo      // behind the dial it loops; otherwise it stays on the last moment
     if (mode !== 'menu') { if (rep.t === end) sound.stop(.8); else sound.sync(rep.t, rep.dir, pace) }
@@ -382,7 +383,7 @@ function ui(tf: number, dir: number, live: boolean) {
   }
   if ((mode === 'play' || mode === 'fail') && !view.stage!.gone) {
     const s = sim, left = (ticks: number) => (Math.max(0, ticks) / HZ).toFixed(1)
-    for (const id of ['K', 'J']) {
+    for (const id of ['K', 'J', 'E']) {
       const iv = s.L.sched?.[id]?.[0]; if (!iv) continue
       const cells: number[][] = []; s.map.forEach((r, z) => [...r].forEach((c, x) => { if (c === id) cells.push([x + .5, z + .5]) })); if (!cells.length) continue
       const now = Math.round(tf), open = s.schedOpen(id, now), edge = iv.map(v => v * HZ).filter(v => v > 0 && v < s.N && (v - now) * dir > 0).sort((a, b) => (a - b) * dir)[0]

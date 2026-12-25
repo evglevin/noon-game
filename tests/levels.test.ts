@@ -24,7 +24,7 @@ describe('maps', () => {
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = c + dx, b = r + dz, ch = s.ch(a, b), k = [a, b].join()
         if (s.ch(c, r) === 'E' || s.ch(c, r) === '~') { if (ch === ' ') continue }
         expect(ch, `${a},${b}`).not.toBe(' ')
-        if ('#=OY'.includes(ch) || seen.has(k)) continue; seen.add(k); q.push([a, b]) } }
+        if ('#=OYZ'.includes(ch) || seen.has(k)) continue; seen.add(k); q.push([a, b]) } }
   })
 })
 describe('time', () => {
