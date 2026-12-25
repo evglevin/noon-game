@@ -4,6 +4,7 @@ import '@fontsource/saira/latin-700.css'
 import '@fontsource/saira-extra-condensed/latin-700.css'
 import '@fontsource/saira-extra-condensed/latin-800.css'
 import './style.css'
+import { inject } from '@vercel/analytics'
 import { Sim, HZ, RIDE, SPEED, clock, clamp, smooth, plates, type Frame, type FailCode } from './sim'
 import { LEVELS, GHOST_OFFSET } from './levels'
 import { runBot } from './bot'
@@ -421,6 +422,7 @@ function ui(tf: number, dir: number, live: boolean) {
 const avg = (a: number[][], k: number) => a.reduce((s, c) => s + c[k], 0) / a.length
 
 // ---- boot ------------------------------------------------------------------------------------
+if (import.meta.env.MODE === 'production') inject()      // visitor counts on the website only, not in dev or the single file
 async function boot() {
   await Promise.all([loadModels(), document.fonts.load('800 40px "Saira Extra Condensed"'), document.fonts.load('600 14px Saira')])
   view = new View(gl); view.calm = calm
