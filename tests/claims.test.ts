@@ -1,0 +1,41 @@
+// The hints make claims about timing. These keep them true.
+import { describe, it, expect } from 'vitest'
+import { LEVELS, GHOST_OFFSET } from '../src/levels'
+import { runBot } from '../src/bot'
+import { HZ, Sim, type Cmd } from '../src/sim'
+const ghost = () => runBot(LEVELS[0]).frames.map(f => ({ ...f, t: f.t + GHOST_OFFSET * HZ }))
+const run = (id: number, cmds: Cmd[]) => { try { const s = runBot(LEVELS[id - 1], cmds, id === 12 ? ghost() : undefined); return s.status === 'win' ? 'win' : s.blocked() || 'stuck' } catch (e) { return (e as Error).message } }
+const end12: Cmd[] = [['turn', '1'], ['go', 4.5, 4.5], ['go', 8.5, 8.5], ['act'], ['go', 11.8, 6.5], ['until', 16], ['go', 24.5, 7.7]]
+describe('what the hints say is true', () => {
+  it('12: standing on the plate straight away leaves the door open behind your first self', () => {
+    expect(run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 2], ...end12])).toBe('win') })
+  it('12: arriving late and staying longer does not', () => {
+    const r = run(12, [['until', 15], ['go', 12.5, 4.5], ['until', 8], ['go', 9.5, 2.5], ['until', 2], ...end12]); console.log('late:', r); expect(r).not.toBe('win') })
+  it('12: inverting the moment the shutter opens is too late', () => {
+    const r = run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 8.9], ...end12]); console.log('at once:', r); expect(r).not.toBe('win') })
+  it('2: turning around at once is too late, a second or two saved up is enough', () => {
+    const m = (w: number): Cmd[] => [['wait', w], ['turn', '1'], ['go', 15.2, 3.7], ['go', 21.5, 3.7]]
+    expect(run(2, m(0))).toMatch(/^end/); expect(run(2, m(1.5))).toBe('win') })
+  it('12: the case has to be there before your first self walks in', () => {
+    expect(run(12, [['go', 12.5, 4.5], ['until', 11], ['go', 9.5, 2.5], ['until', 6.5], ...end12])).toMatch(/^Your first self walked in at 11:59:35/) })
+  it('7: the wait beyond the door matters, and there is room for error', () => {
+    const at = (w: number): Cmd[] => LEVELS[6].solution.map((c, i) => i === 2 ? ['until', w] : c)
+    for (const w of [1.5, 3, 4]) expect(run(7, at(w)), `${w}`).toBe('win'); expect(run(7, at(7))).toMatch(/^plate/) })
+  const m6 = (at: number, hide: Cmd[] = []): Cmd[] => [['go', 25.5, 2.5], ['until', 5], ['until', at], ['turn', '1'], ...hide, ['go', 4.6, 3.7], ['until', 4.5], ['go', .5, 3.7]]
+  it('6: turn around while he walks into the alcove, or hide behind a column later on', () => {
+    for (const t of [10, 11, 12.5]) expect(run(6, m6(t)), `at ${t}`).toBe('win')
+    for (const t of [21, 23]) { expect(run(6, m6(t, [['go', 14.4, 2.4], ['until', 13.3]])), `column, at ${t}`).toBe('win'); expect(run(6, m6(t)), `no column, at ${t}`).toMatch(/^seen/) } })
+  it('4: plate B only matters at the moment you come back through its door', () => {
+    const m = (w: number): Cmd[] => LEVELS[3].solution.map((c, i) => i === 3 ? ['until', w] : c)
+    for (const w of [10.8, 13]) expect(run(4, m(w).filter((_, i) => i !== 6)), `${w}`).toBe('win'); expect(run(4, m(6))).not.toBe('win') })
+  it('8: the plate beside the wall is not a place to be when it goes', () => { expect(run(8, [['go', 8.5, 6.5], ['until', 9]])).toMatch(/^blast/) })
+  it('9: a belt runs the other way for whoever is inverted, and carries the feet, not the legs', () => {
+    const s = new Sim(LEVELS[8]), put = (dir: 1 | -1) => { s.dir = dir; s.x = 10.5; s.z = 5.5; s.vx = s.vz = 0; const st = s.steps; for (let i = 0; i < 30; i++) s.step(0, 0); return [Math.sign(s.x - 10.5), s.steps - st] }
+    const a = put(-1), b = put(1); expect(a[0]).toBe(-1); expect(b[0]).toBe(1); expect(Math.abs(a[1])).toBeLessThan(.05); expect(Math.abs(b[1])).toBeLessThan(.05)
+  })
+  it('7: stepping off an unbroken bridge is safe, wherever the step falls', () => {
+    for (const [dir, x0, k] of [[-1, 6, 1], [1, 15, -1]] as const) for (const z of [2.5, 6.5]) for (let i = 0; i < 60; i++) {
+      const s = new Sim(LEVELS[6]); if (dir === 1) { s.dir = 1; s.t = 300 } s.x = x0 + k * i / 60 * .7; s.z = z
+      for (let j = 0; j < 200 && s.status === 'play' && (k > 0 ? s.x < 15 : s.x > 6); j++) s.step(k, 0)
+      expect(s.fail, `${dir} ${z} ${s.x}`).toBe(null) } })
+})

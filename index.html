@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOON: Free 3D Time-Inversion Puzzle Game in Your Browser</title>
+<meta name="description" content="A free 3D puzzle game in your browser, inspired by TENET. Reverse time at a turnstile and help your earlier self hold doors to get out before noon.">
+<link rel="canonical" href="https://noongame.evgenylevin.com/">
+<meta name="theme-color" content="#f2a71b">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NOON">
+<meta property="og:url" content="https://noongame.evgenylevin.com/">
+<meta property="og:title" content="NOON: A 3D puzzle game where you move backwards in time">
+<meta property="og:description" content="Some doors open before anyone holds them. Reverse time to make that true. Inspired by TENET.">
+<meta property="og:image" content="https://noongame.evgenylevin.com/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Half of a sunlit orange building turns into its blue negative, with a person in red and the same person in teal wearing a mask.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "NOON", "url": "https://noongame.evgenylevin.com/", "description": "A free 3D puzzle game in your browser, inspired by TENET. Reverse time at a turnstile and help your earlier self hold doors to get out before noon.", "image": "https://noongame.evgenylevin.com/og.jpg", "genre": "Puzzle", "gamePlatform": "Web browser", "applicationCategory": "GameApplication", "operatingSystem": "Any", "playMode": "SinglePlayer", "inLanguage": "en", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+</head>
+<body>
+<noscript><p style="position:fixed;inset:0;z-index:9;margin:0;padding:15vh max(24px,50vw - 300px);background:#f2a71b;color:#2b1633;font:18px/1.6 sans-serif">NOON is a free 3D puzzle game about time inversion, inspired by TENET. Twelve missions take place in one building within a minute of 12:00, and you must get out before noon. At a turnstile, the clock runs backwards and the sunlit world becomes its negative. Your earlier self is still there, so you stand on plates to hold doors for each other. Some doors open before anyone holds them, and you make that true later. Enable JavaScript to play in your browser.</p></noscript>
+<canvas id="gl"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<main id="menu" hidden>
+  <svg id="mark" viewBox="0 0 640 170" role="img" aria-label="NOON">
+      <path d="M0 0H42L88 96V0H130V170H88L42 74V170H0Z"/>
+      <path d="M510 0H552L598 96V0H640V170H598L552 74V170H510Z"/>
+      <g id="fwd"><circle cx="233" cy="85" r="78" fill="none" stroke="currentColor" stroke-width="14"/><path d="M233 0A85 85 0 0 0 233 170Z"/></g>
+      <g id="back"><circle cx="407" cy="85" r="78" fill="none" stroke="currentColor" stroke-width="14"/><path d="M407 0A85 85 0 0 1 407 170Z"/></g>
+  </svg>
+  <div id="dial"></div>
+  <button id="o-sound" title="Turn sound off (M)" aria-label="Turn sound off"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M3 9.5H7L12 5V19L7 14.5H3Z"/><path class="on" d="M15.5 9A4.2 4.2 0 0 1 15.5 15M18 6A8.5 8.5 0 0 1 18 18"/><path class="mute" d="M16 9.5L21 14.5M21 9.5L16 14.5"/></svg></button>
+  <button id="o-full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="out" d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/><path class="in" d="M9 4V9H4M20 9H15V4M15 20V15H20M4 15H9V20"/></svg></button>
+  <div id="about">
+    <p>Get out of the building before noon. You can move backwards in time. Your earlier self is still there, so help each other.</p>
+    <div id="opts">
+      <button id="o-reset">Reset progress</button>
+      <span id="o-ask" role="group" aria-label="Reset progress" hidden><span>Erase all progress?</span><button id="o-no">Keep</button><button id="o-yes">Erase</button></span>
+    </div>
+  </div>
+</main>
+
+<section id="hud" hidden>
+  <header>
+    <div id="where"><h1 id="name"></h1><ul id="goals"></ul></div>
+    <div id="clock" role="timer"></div>
+    <nav>
+      <button id="b-hint" title="Hint (H)">Hint</button>
+      <button id="b-restart" title="Restart (R)">Restart</button>
+      <button id="b-mute" title="Sound (M)">Sound on</button>
+      <button id="b-menu" title="Missions (Esc)">Missions</button>
+    </nav>
+  </header>
+  <div id="intro"><h2 id="i-name"></h2><div id="brief"></div><p id="i-tip"></p></div>
+  <p id="tip" role="status"></p>
+  <div id="prompt"></div>
+  <div id="touch"><button id="t-undo">Undo</button><button id="t-fast">Faster</button><button id="t-act">Act</button></div>
+</section>
+
+<section id="fail" hidden><h2 id="f-title"></h2><p id="f-text"></p><p class="keys"><button id="f-undo">Hold Z to undo</button><button id="f-restart">Restart (R)</button></p></section>
+<section id="win" hidden><h2 id="w-title"></h2><p id="w-text"></p><p class="keys"><button id="w-next">Next mission</button><button id="w-flip">Watch in reverse</button><button id="w-again">Play again</button></p></section>
+<canvas id="strip" hidden></canvas>
+<p id="load">Winding the clock</p>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

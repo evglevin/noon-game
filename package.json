@@ -1,0 +1,29 @@
+{
+  "name": "noon",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "vite build --mode single",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "models": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/build_agent_astra.py && /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/build_props_astra.py && /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/build_watchman_astra.py"
+  },
+  "dependencies": {
+    "@fontsource/saira": "^5.3.1",
+    "@fontsource/saira-extra-condensed": "^5.3.1",
+    "n8ao": "^2.1.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,122 @@
+:root { --ink: #2b1633; --paper: #fff3d0; --red: #e8301c; --cyan: #00b4cd; --debt: #ff2f8e; --me: var(--red) }
+body.inv { --ink: #fff3d0; --paper: #10286e; --me: var(--cyan) }
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+html, body { height: 100%; overflow: hidden; background: #f2a71b; color: var(--ink); font: 500 17px/1.4 Saira, system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none }
+canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0 }
+button:focus-visible { outline: 3px solid var(--me); outline-offset: 4px }
+h1, h2, #clock { font-family: "Saira Extra Condensed", Impact, sans-serif; font-weight: 800; line-height: .9 }
+#load { position: fixed; inset: 0; display: grid; place-items: center; font: 800 40px "Saira Extra Condensed", sans-serif; background: #f2a71b; color: #2b1633; transition: opacity .6s }
+#load.gone { opacity: 0; pointer-events: none }
+#load.sorry { font: 600 20px/1.5 Saira, sans-serif; padding: 0 max(24px, 50vw - 260px); text-align: center; z-index: 9 }
+
+/* menu */
+#menu { position: fixed; inset: 0; pointer-events: none; transition: color .6s }
+#mark { position: absolute; left: clamp(20px, 4vw, 64px); top: clamp(20px, 5vh, 56px); width: min(40vw, 560px); color: var(--ink); fill: currentColor }
+#about { position: absolute; left: clamp(20px, 4vw, 64px); bottom: clamp(20px, 5vh, 48px); width: min(38vw, 480px); display: grid; justify-items: start; gap: 10px }
+#about p { background: var(--ink); color: var(--paper); padding: 14px 18px 15px; font-size: 18px; line-height: 1.4; text-wrap: pretty }
+#o-full, #o-sound { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto } @media (hover: hover) { #o-full:hover, #o-sound:hover { background: var(--ink); color: var(--paper) } }
+#o-sound { right: 64px } #o-sound .body { fill: currentColor; stroke-linejoin: round } #o-sound .mute, #o-sound.off .on { display: none } #o-sound.off .mute { display: inline } #o-sound:has(+ #o-full[hidden]) { right: 16px }
+#o-full svg, #o-sound svg { width: 28px; fill: none; stroke: currentColor; stroke-width: 2.5 } #o-full .in, #o-full.on .out { display: none } #o-full.on .in { display: inline }
+#opts { display: flex; pointer-events: auto; background: var(--ink); color: var(--paper); font-size: 16px }
+#opts button { padding: 6px 13px } #opts button:hover { background: var(--me); color: #fff } #o-ask { display: flex; flex-wrap: wrap; align-items: center } #o-ask > span { padding: 6px 4px 6px 13px }
+#o-ask button { font-weight: 700 } #o-yes { color: #ff8a78 }
+#dial { position: absolute; right: clamp(16px, 4vw, 72px); top: 50%; translate: 0 -50%; width: min(46vw, 86vh, 660px); aspect-ratio: 1; pointer-events: auto; border-radius: 50%; background: var(--ink); color: var(--paper) }
+#dial .n { position: absolute; width: 15%; aspect-ratio: 1; translate: -50% -50%; font: 700 clamp(24px, 4.6vh, 44px)/1 "Saira Extra Condensed", sans-serif; border-radius: 50%; display: grid; place-items: center; transition: background .2s, color .2s }
+#dial .n:disabled { opacity: .28; cursor: default }
+#dial .n.done::after { content: ""; position: absolute; bottom: 12%; width: 22%; height: 3px; background: var(--me) }
+#dial .n.sel { background: var(--me); color: #fff }
+#hand { position: absolute; left: 50%; bottom: 50%; width: 6px; height: 34%; margin-left: -3px; background: var(--me); transform-origin: 50% 100%; transition: transform .5s cubic-bezier(.5, 0, .2, 1.3) }
+#face { position: absolute; inset: 21%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; background: var(--ink); border-radius: 50%; padding: 0 5% }
+#face h2 { font-size: clamp(34px, 6.4vh, 64px) }
+#face p { font-size: clamp(14px, 1.9vh, 17px); line-height: 1.35 }
+#face button { background: var(--me); color: #fff; padding: 10px 26px; font-weight: 700; margin-top: 4px }
+#face button:hover { background: var(--paper); color: var(--ink) }
+
+/* in play */
+#hud { position: fixed; inset: 0; pointer-events: none }
+#hud header { position: absolute; inset: 0 0 auto; padding: 22px 28px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 20px }
+#name { font-size: 46px }
+#intro { position: absolute; left: 0; bottom: 104px; width: min(460px, 100vw); background: var(--ink); color: var(--paper); padding: 26px 34px 24px 28px; transition: transform .45s cubic-bezier(.6, 0, .8, .4) }
+#intro h2 { font-size: clamp(48px, 9vh, 88px); margin-bottom: 12px }
+#intro p { font-size: 19px } #intro p + p { margin-top: 6px }
+#intro #i-tip { margin-top: 16px; font-weight: 700 } #i-tip:empty { display: none }
+#hud.moving #intro { transform: translateX(-105%) }
+#hud:not(.moving) #name { visibility: hidden }
+#goals { list-style: none; padding: 0; margin-top: 8px; display: grid; justify-items: start; gap: 4px }
+#goals li { padding: 2px 10px 2px 30px; position: relative; background: var(--ink); color: var(--paper); font-size: 16px }
+#goals li::before { content: ""; position: absolute; left: 10px; top: 50%; translate: 0 -50%; width: 12px; height: 12px; border: 2px solid currentColor; border-radius: 50% }
+#goals li.ok::before { background: currentColor }
+#goals li.debt { background: var(--debt); color: #fff; font-weight: 700 }
+#clock { font-size: clamp(52px, 9vh, 92px); font-variant-numeric: tabular-nums; text-align: center }
+#clock.late { color: var(--red) }
+#clock small { display: block; width: max-content; margin: 4px auto 0; padding: 1px 9px 2px; font: 600 16px/1.3 Saira, sans-serif; background: var(--ink); color: var(--paper) } #clock small:empty { display: none }
+#hud nav { justify-self: end; display: flex; gap: 0; background: var(--ink); color: var(--paper); pointer-events: auto }
+#hud nav button { padding: 6px 13px; font-size: 16px }
+#hud nav button:hover { background: var(--me); color: #fff }
+#tip { position: absolute; left: 50%; bottom: 172px; translate: -50% 0; max-width: min(52ch, 90vw); width: max-content; text-align: center; font-weight: 600; font-size: 19px; background: var(--ink); color: var(--paper); padding: 9px 18px; opacity: 0; transition: opacity .3s }
+#tip.on { opacity: 1 }
+#prompt { background: var(--ink); color: var(--paper); padding: 5px 14px 5px 5px; position: absolute; left: 50%; bottom: 120px; translate: -50% 0; display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 19px; white-space: nowrap; opacity: 0 }
+#prompt.on { opacity: 1 }
+#prompt b { background: var(--me); color: #fff; min-width: 34px; padding: 0 8px; height: 34px; display: grid; place-items: center }
+#prompt.no { font-weight: 600; padding-left: 14px } #prompt.no b { display: none }
+#touch { position: absolute; right: 14px; bottom: 122px; display: none; gap: 10px; pointer-events: auto }
+#touch button { background: var(--ink); color: var(--paper); padding: 14px 16px; font-weight: 700 }
+body.over #touch, body.shown #b-hint { display: none }
+#hud:not(.moving) #tip { left: calc(50% + 230px); max-width: min(52ch, calc(100vw - 500px)) }
+#strip { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 104px; cursor: ew-resize; touch-action: none }
+
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden }
+#labels span { position: absolute; left: 0; top: 0; padding: 2px 9px; font: 700 15px/1.35 Saira, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--ink); color: var(--paper) }
+#labels span.debt { background: var(--debt); color: #fff }
+#labels span.out { background: var(--c); color: #fff }
+
+#fail, #win { position: fixed; left: 0; bottom: 104px; max-width: min(560px, 88vw); background: var(--ink); color: var(--paper); padding: 26px 30px 24px }
+#fail h2, #win h2 { font-size: clamp(44px, 8vh, 80px); margin-bottom: 10px }
+#fail p, #win p { font-size: 18px }
+.keys { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 18px }
+.keys button { font-weight: 700; border-bottom: 2px solid; padding: 5px 0 }
+.keys button:first-child { background: var(--me); color: #fff; border: 0; padding: 7px 16px }
+
+@media (max-width: 900px) {
+  #mark { width: 62vw } #about { bottom: auto; top: calc(clamp(20px, 5vh, 56px) + 16.5vw + 12px); right: 20px; width: auto; max-width: 480px; gap: 8px } #about p { font-size: 15px; padding: 10px 13px; line-height: 1.35 } #opts { font-size: 14px }
+  #dial { right: 50%; translate: 50% 0; top: auto; bottom: 16px; width: min(94vw, 58vh) }
+  #hud header { padding: 12px 14px; grid-template-columns: 1fr auto } #hud nav { grid-column: 1 / -1; justify-self: start; order: 3 }
+  #name { font-size: 32px } #clock { font-size: 44px } #goals { font-size: 14px }
+  #tip { font-size: 16px } #intro { padding: 16px } #intro p { font-size: 16px }
+}
+@media (max-width: 600px) {
+  #where { display: contents } #goals { grid-column: 1 / -1; order: 2; margin: 0 } #hud header { gap: 8px 14px }
+  #fail, #win { max-width: none; right: 0; padding: 14px 16px } #fail h2, #win h2 { font-size: 40px; margin-bottom: 6px } #fail p, #win p { font-size: 16px } .keys { margin-top: 10px }
+}
+@media (max-width: 900px) { #hud:not(.moving) #tip { left: 50%; bottom: auto; top: 150px; max-width: 92vw } }
+/* fingers: the three buttons have a row of their own above the strip */
+@media (pointer: coarse) {
+  body:not(.over) #touch { display: flex }
+  #touch { right: 0; left: 0; bottom: 104px; justify-content: flex-end; padding: 8px 14px } #touch button { padding: 11px 16px }
+  #intro { bottom: 170px } #prompt { bottom: 178px; white-space: normal; width: max-content; max-width: 94vw } #hud:not(.moving) #prompt { display: none } #tip { bottom: 230px }
+}
+@media (max-height: 500px) {
+  #hud header { grid-template-columns: 1fr auto 1fr; padding: 8px 14px } #hud nav { grid-column: auto; justify-self: end; order: 0 } #hud nav button { padding: 4px 9px; font-size: 14px }
+  #clock { font-size: 34px } #clock small { font-size: 13px } #name { font-size: 26px }
+  #intro { width: 40vw; padding: 10px 14px } #intro h2 { font-size: 30px; margin-bottom: 4px } #intro p { font-size: 13px; line-height: 1.25 } #intro #i-tip { margin-top: 6px }
+  #fail, #win { max-width: 46vw; padding: 12px 16px } #fail h2, #win h2 { font-size: 30px; margin-bottom: 4px } #fail p, #win p { font-size: 13px; line-height: 1.25 } .keys { margin-top: 8px }
+  #hud:not(.moving) #goals { display: none } #prompt { left: 14px; bottom: 112px; translate: none; font-size: 16px }
+  #about { top: auto; bottom: 16px; right: auto; width: 41vw; gap: 6px } #about p { font-size: 13px; padding: 8px 11px } #mark { width: 36vw } #dial { right: 48px; translate: 0 -50%; top: 50%; bottom: auto; width: 92vh } #face { gap: 4px } #face h2 { font-size: 26px } #face p { font-size: 12px; line-height: 1.2 } #face button { padding: 5px 16px; margin: 0 }
+  #tip { font-size: 14px; bottom: 160px } #hud:not(.moving) #tip { left: 70%; top: 70px; bottom: auto; max-width: 54vw }
+}
+@media (prefers-reduced-motion: reduce) { #hand { transition: none } }
+#fail p, #win p { text-wrap: pretty }
+/* the logo's two clocks: one runs forward, the other backward, each time the menu opens */
+#fwd, #back { animation: turn 2.6s cubic-bezier(.6, 0, .2, 1) .5s } #fwd { transform-origin: 233px 85px } #back { transform-origin: 407px 85px; animation-direction: reverse; animation-timing-function: cubic-bezier(.8, 0, .4, 1) }
+@keyframes turn { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { #fwd, #back { animation: none } }
+/* in a corridor there is only the clock */
+.walk #where, .walk #hud nav, .walk #intro, .walk #tip, .walk #prompt, .walk #touch, .walk #labels { visibility: hidden }
+/* the rooms next door may be right behind these */
+#name { width: max-content; background: var(--ink); color: var(--paper); padding: 1px 12px 5px }
+#clock { text-shadow: 0 0 14px var(--sky), 0 0 5px var(--sky) } #clock small { text-shadow: none }
+body { --sky: #f2a71b } body.inv { --sky: #0d58e4 }
+/* haze behind the logo, so that no wall or stone runs through it */
+#menu::before { content: ''; position: absolute; inset: 0 0 auto; height: 52%; background: linear-gradient(var(--sky) 30%, transparent) }

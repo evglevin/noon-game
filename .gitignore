@@ -1,0 +1,7 @@
+node_modules
+dist
+single
+.vercel
+.env*
+*.blend1
+.DS_Store
