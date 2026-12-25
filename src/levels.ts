@@ -34,7 +34,7 @@ export const LEVELS: LevelDef[] = [
       '#########################',
     ],
     sched: { K: [] },
-    brief: ['This building blows up at noon. You have 25 seconds.', 'The entrance has locked behind you. The only way out is through all twelve rooms.', 'The case on the floor holds a secret code. Take it with you.'],
+    brief: ["You've just entered a building that is going to blow up at noon. You're here to take a case that contains secret documents. You have 25 seconds.", 'The entrance has locked behind you. The only way out is through all twelve rooms.', 'Take the case and find a way to leave the building before the explosion.'],
     hint: ['Walk to the case, pick it up, and head for the door. Someone is already helping you.'],
     tips: [
       { at: 'start', text: 'Walk with WASD, the arrow keys, or by holding the mouse where you want to go.' },
