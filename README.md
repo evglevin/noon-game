@@ -1,12 +1,12 @@
 # NOON
 
+[![NOON: the same person walking forwards in time on the left and backwards on the right, with a turnstile between them](docs/social/github.jpg)](https://noongame.evgenylevin.com/)
+
 **[Play it: noongame.evgenylevin.com](https://noongame.evgenylevin.com/)**
 
 NOON is a free 3D puzzle game inspired by TENET. It runs in your browser with nothing to install and no account. You
 have 25 seconds to get a case containing a secret code through twelve rooms before the building blows up. Walk through a
 turnstile to live those seconds backwards and hold doors for your earlier self.
-
-![Mission 4, seen inverted: the world is its own negative, and your earlier self is still there](docs/play.jpg)
 
 ```
 npm install

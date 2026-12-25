@@ -16,8 +16,9 @@ h1, h2, #clock { font-family: "Saira Extra Condensed", Impact, sans-serif; font-
 #mark { position: absolute; left: clamp(20px, 4vw, 64px); top: clamp(20px, 5vh, 56px); width: min(40vw, 560px); color: var(--ink); fill: currentColor }
 #about { position: absolute; left: clamp(20px, 4vw, 64px); bottom: clamp(20px, 5vh, 48px); width: min(38vw, 480px); display: grid; justify-items: start; gap: 10px }
 #about p { background: var(--ink); color: var(--paper); padding: 14px 18px 15px; font-size: 18px; line-height: 1.4; text-wrap: pretty }
-#o-full, #o-sound { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto } @media (hover: hover) { #o-full:hover, #o-sound:hover { background: var(--ink); color: var(--paper) } }
+#o-full, #o-sound, #o-code { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto } @media (hover: hover) { #o-full:hover, #o-sound:hover, #o-code:hover { background: var(--ink); color: var(--paper) } }
 #o-sound { right: 64px } #o-sound .body { fill: currentColor; stroke-linejoin: round } #o-sound .mute, #o-sound.off .on { display: none } #o-sound.off .mute { display: inline } #o-sound:has(+ #o-full[hidden]) { right: 16px }
+#o-code { right: 112px; color: inherit } #o-code:has(~ #o-full[hidden]) { right: 64px } #o-code svg { width: 26px; fill: currentColor } @media (max-width: 1100px), (max-height: 560px) { #menu #o-code { right: 16px; top: 62px } }      /* no room beside the others */
 #o-full svg, #o-sound svg { width: 28px; fill: none; stroke: currentColor; stroke-width: 2.5 } #o-full .in, #o-full.on .out { display: none } #o-full.on .in { display: inline }
 #opts { display: flex; pointer-events: auto; background: var(--ink); color: var(--paper); font-size: 16px }
 #opts button { padding: 6px 13px } #opts button:hover { background: var(--me); color: #fff } #o-ask { display: flex; flex-wrap: wrap; align-items: center } #o-ask > span { padding: 6px 4px 6px 13px }
