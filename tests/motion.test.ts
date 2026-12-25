@@ -30,7 +30,7 @@ it('a planted foot stays where it was put', () => {
   for (const v of [1.1, 1.25, 2, 2.7, 3.4]) {
     const C = cycle(v), rot = (y: number, z: number, a: number) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)], from: (number | null)[] = [null, null]
     for (let i = 0; i <= 400; i++) {
-      const st = i / 400, j = motion({ step: st, v, acc: 0, turn: 0, h: 0, sec: 0, dip: 0, hold: null, grip: 0 }), l = j.legL, a = l.hip, b = a + l.knee, c = b + l.foot
+      const st = i / 400, j = motion({ step: st, v, acc: 0, turn: 0, h: 0, sec: 0, dip: 0, hold: false, grip: 0 }), l = j.legL, a = l.hip, b = a + l.knee, c = b + l.foot
       const [y1, z1] = rot(-.24, 0, a), [y2, z2] = rot(-.19, 0, b);
       [-.05, .095].forEach((lz, e) => {
         const [y3, z3] = rot(-.07, lz, c), y = j.hipY + y1 + y2 + y3, z = st * C + j.hipZ + z1 + z2 + z3

@@ -1,4 +1,4 @@
-// node tools/motion.mjs <out.png> <rows> [az] [who] [n]     e.g. run,walk,case,weight
+// node tools/motion.mjs <out.png> <rows> [az] [who] [n]     e.g. run,walk,case,casewalk
 import { chromium } from 'playwright-core'; import { createServer } from 'vite'
 const [out, rows, az = 0, who = 'agent', n = 10] = process.argv.slice(2)
 const v = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' }); await v.listen(); const port = v.httpServer.address().port

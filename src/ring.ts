@@ -17,11 +17,6 @@ export function corridor(way: Point[]) {
   }
   return { floor: [...floor.values()], walls: [...walls.values()] }
 }
-/** Beside the wall, a little before the end of a corridor. */
-export function restingPlace(way: Point[]): Point {
-  const [q, p] = way.slice(-2), dx = Math.sign(p[0] - q[0]), dz = Math.sign(p[1] - q[1])
-  return [p[0] - dx * 2.3 + (dz ? .62 : 0), p[1] - dz * 2.3 - (dx ? .62 : 0)]
-}
 const near = (x: number, z: number, p: Point) => Math.abs(x + .5 - p[0]) < 3 && Math.abs(z + .5 - p[1]) < 3
 
 /** A walk along a line, with the corners cut. */

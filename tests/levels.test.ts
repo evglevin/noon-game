@@ -30,7 +30,7 @@ describe('maps', () => {
 describe('time', () => {
   it('un-living restores the exact state', () => {
     const L = LEVELS[10], s = runBot(L, L.solution.slice(0, 13))
-    const snap = (s: Sim) => JSON.stringify([s.frames.length, s.t, s.dir, s.x, s.z, s.carry, s.pack, s.rests, s.debts.map(d => [d.t0, d.t1, d.paid]), s.segs.length])
+    const snap = (s: Sim) => JSON.stringify([s.frames.length, s.t, s.dir, s.x, s.z, s.carry, s.rests, s.debts.map(d => [d.t0, d.t1, d.paid]), s.segs.length])
     const a = snap(s), n = s.frames.length
     const b = runBot(L); b.undo(b.frames.length - n)
     expect(snap(b)).toBe(a)

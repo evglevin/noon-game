@@ -12,13 +12,13 @@ const s = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff0cf', 3.55); 
 sun.position.set(-9, 16, 12); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.normalBias = .01; sun.shadow.bias = -.0003
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 50 }); s.add(sun, new THREE.HemisphereLight('#cdbcff', '#ffb648', 1.25))
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), M.floor); floor.receiveShadow = true; s.add(floor)
-type P = [dir: number, heading: number, dist: number, speed: number, carry: string | null]
+type P = [dir: number, heading: number, dist: number, speed: number, carry: boolean]
 const T = Math.PI, poses: P[][] = view === 'close'
-  ? [[[1, .45, 0, 0, null], [1, T - .5, 0, 0, null], [-1, .45, 0, 0, null], [-1, T - .5, 0, 0, null]]]
-  : [[[1, 0, 0, 0, null], [1, .7, 0, 0, null], [1, T / 2, 0, 0, null], [1, T, 0, 0, null], [1, T / 2, .38, 3.4, null], [1, .8, 1.15, 3.4, null], [1, T / 2, .38, 3.4, 'case'], [1, .7, 0, 0, 'weight']],
-     [[-1, 0, 0, 0, null], [-1, .7, 0, 0, null], [-1, T / 2, 0, 0, null], [-1, T, 0, 0, null], [-1, T / 2, .77, 3.4, null], [-1, .8, .38, 3.4, null], [-1, .6, 0, 0, 'case'], [-1, T / 2, .38, 3.4, 'weight']]]
+  ? [[[1, .45, 0, 0, false], [1, T - .5, 0, 0, false], [-1, .45, 0, 0, false], [-1, T - .5, 0, 0, false]]]
+  : [[[1, 0, 0, 0, false], [1, .7, 0, 0, false], [1, T / 2, 0, 0, false], [1, T, 0, 0, false], [1, T / 2, .38, 3.4, false], [1, .8, 1.15, 3.4, false], [1, T / 2, .38, 3.4, true], [1, .7, 0, 0, true]],
+     [[-1, 0, 0, 0, false], [-1, .7, 0, 0, false], [-1, T / 2, 0, 0, false], [-1, T, 0, 0, false], [-1, T / 2, .77, 3.4, false], [-1, .8, .38, 3.4, false], [-1, .6, 0, 0, true], [-1, T / 2, .38, 3.4, true]]]
 const gap = view === 'close' ? .95 : 1.15
-poses.forEach((row, j) => row.forEach(([d, h, dist, v, c], i) => { const a = new Agent(); a.pose({ pack: c === 'case', x: (i - (row.length - 1) / 2) * gap, z: j * 2.6 - (poses.length - 1) * 1.3, h, step: dist, v, dir: d, hold: c === 'weight' ? c : null, sec: i }); s.add(a.o) }))
+poses.forEach((row, j) => row.forEach(([d, h, dist, v, c], i) => { const a = new Agent(); a.pose({ x: (i - (row.length - 1) / 2) * gap, z: j * 2.6 - (poses.length - 1) * 1.3, h, step: dist, v, dir: d, hold: c, sec: i }); s.add(a.o) }))
 const cam = new THREE.PerspectiveCamera(view === 'game' ? 13 : view === 'close' ? 13 : 17, W / H, .1, 200)
 if (view === 'close') { cam.position.set(0, 1.5, 7.4); cam.lookAt(0, .62, 0) }
 else if (view === 'game') { cam.position.set(0, 27, 18); cam.lookAt(0, 0, 0) }

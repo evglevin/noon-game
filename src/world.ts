@@ -59,14 +59,14 @@ export async function loadProps(url: string) {
 }
 export const has = (name: string) => name in models
 /** Colours a model brought along itself. People and what they carry keep them; the world shows them in negative. */
-const PEOPLE = new Set(['agent', 'sentry', 'case', 'weight']), own = new Map<string, THREE.Material>()
+const PEOPLE = new Set(['agent', 'sentry', 'case']), own = new Map<string, THREE.Material>()
 function ownWorld(m: THREE.Material) { let w = own.get(m.uuid); if (!w) own.set(m.uuid, w = world(m.clone())); return w }
 const hash = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s) }
 
 /** Clone a model and dress it with the game's materials. `d` colours the parts that show entropy. */
 export function model(name: string, d = 0): THREE.Object3D {
   const o = models[name].clone(true); o.position.set(0, 0, 0)
-  o.traverse(m => { if (m instanceof THREE.Mesh) { const src = Array.isArray(m.material) ? m.material[0] : m.material; m.userData.slot = name === 'weight' && src.name === 'brass' ? 'case' : src.name; m.userData.own = src.name.startsWith('x_') && !PEOPLE.has(name) ? ownWorld(src) : src; m.castShadow = m.receiveShadow = true } })
+  o.traverse(m => { if (m instanceof THREE.Mesh) { const src = Array.isArray(m.material) ? m.material[0] : m.material; m.userData.slot = src.name; m.userData.own = src.name.startsWith('x_') && !PEOPLE.has(name) ? ownWorld(src) : src; m.castShadow = m.receiveShadow = true } })
   dress(o, d); return o
 }
 export function dress(o: THREE.Object3D, d: number) {
@@ -82,24 +82,11 @@ export function dress(o: THREE.Object3D, d: number) {
 
 const tmp = new THREE.Object3D(), tmp2 = new THREE.Object3D(), m4 = new THREE.Matrix4(), col = new THREE.Color()
 const JOINTS = ['body', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'] as const
-export type Pose = Partial<Motion> & { x: number; z: number; h: number; y?: number; dir: number; me?: boolean; item?: 'case' | 'weight' | null; bare?: boolean; pack?: boolean; loose?: boolean }      // `pack` is the case on the back, `loose` while it is not there yet; `item` is in the hands; `hold` is the load the arms are shaped for
-const BACK: [number, number, number] = [0, .0, -.215]
-/** What holds the case there: a strap over each shoulder. */
-function straps() {
-  const g = new THREE.Group()
-  for (const s of [-1, 1]) {
-    const c = new THREE.CatmullRomCurve3([[.13, .06, -.14], [.17, .05, 0], [.12, .13, .115], [.1, .3, .125], [.115, .405, .05], [.115, .4, -.06], [.1, .3, -.14]].map(([x, y, z]) => new THREE.Vector3(s * x, y, z)))
-    const m = new THREE.Mesh(new THREE.TubeGeometry(c, 24, .015, 6), M.dark); m.castShadow = true; g.add(m)
-  }
-  return g
-}
-/** Moving the case between the ground and the back, `k` = 0..1: round the right side, not through the body. */
-const swing = (o: THREE.Object3D, h: number, k: number) => { const a = Math.sin(Math.PI * k); o.position.x -= Math.cos(h) * a * .34; o.position.z += Math.sin(h) * a * .34; o.position.y += a * .12 }
-const SLING = 22      // ticks that takes
+export type Pose = Partial<Motion> & { x: number; z: number; h: number; y?: number; dir: number; me?: boolean; item?: boolean; bare?: boolean }      // `item` = the case is in the hand; `hold` = the arms are shaped for it
 /** Anyone with two legs: the agents and the watchman. */
 export class Agent {
   o: THREE.Object3D; p = {} as Record<typeof JOINTS[number], THREE.Object3D>; mask?: THREE.Object3D
-  items: Record<string, THREE.Object3D> = {}; straps?: THREE.Object3D; hand = new THREE.Object3D()
+  bag?: THREE.Object3D; hand = new THREE.Object3D()
   ring: THREE.Mesh
   private k: number; private waist: number
   constructor(kind = 'agent') {
@@ -113,11 +100,11 @@ export class Agent {
     this.o.add(this.ring)
   }
   pose(q: Pose) {
-    const { p, k } = this, item = q.item === undefined ? q.hold ?? null : q.item
+    const { p, k } = this, item = q.item ?? !!q.hold
     dress(this.o, q.dir)
     this.o.position.set(q.x, q.y ?? 0, q.z); this.o.rotation.y = q.h; this.o.visible = true
     if (this.mask) this.mask.visible = q.dir === -1 && !q.bare
-    const j = motion({ step: q.step ?? 0, v: (q.v ?? 0) / k, pace: q.pace === undefined ? undefined : q.pace / k, acc: (q.acc ?? 0) / k, turn: q.turn ?? 0, h: q.h, sec: q.sec ?? 0, dip: q.dip ?? 0, hold: q.hold ?? null, grip: q.grip ?? 1 })
+    const j = motion({ step: q.step ?? 0, v: (q.v ?? 0) / k, pace: q.pace === undefined ? undefined : q.pace / k, acc: (q.acc ?? 0) / k, turn: q.turn ?? 0, h: q.h, sec: q.sec ?? 0, dip: q.dip ?? 0, hold: !!q.hold, grip: q.grip ?? 1 })
     p.body.position.set(j.hipX * k, j.hipY * k + this.waist, j.hipZ * k)
     p.body.rotation.set(...j.body); p.head.rotation.set(...j.head)
     for (const [s, leg, x] of [['L', j.legL, .082], ['R', j.legR, -.082]] as const) {
@@ -126,22 +113,14 @@ export class Agent {
     }
     p.armL.rotation.set(...j.armL); p.armR.rotation.set(...j.armR); p.foreL.rotation.x = j.foreL; p.foreR.rotation.x = j.foreR
     this.hand.rotation.x = j.swing
-    for (const kind of ['case', 'weight'] as const) {
-      const on = kind === 'case' ? !!q.pack : item === kind
-      if (on && !this.items[kind]) {
-        const it = this.items[kind] = model(kind, q.dir)
-        p.body.add(it); if (kind === 'case') p.body.add(this.straps = straps())
-      }
-      const it = this.items[kind]; if (!it) continue
-      it.visible = on; dress(it, q.dir)
-      if (kind === 'case') { it.position.set(...BACK); it.rotation.set(0, 0, 0); this.straps!.visible = on && !q.loose } else { it.position.set(0, .1, .33); it.rotation.set(0, 0, 0) }
-    }
+    if (item && !this.bag) { this.bag = model('case', q.dir); this.hand.add(this.bag) }
+    if (this.bag) { this.bag.visible = item; dress(this.bag, q.dir); this.bag.position.set(0, -.37, 0); this.bag.rotation.set(0, Math.PI / 2, 0) }
     this.ring.visible = !!q.me
   }
-  /** Where a thing sits on this body, in the world: a weight in the hands, the case on the back. */
-  grip(kind: string, out: THREE.Object3D) {
-    const from = this.p.body; from.updateWorldMatrix(true, false)
-    if (kind === 'case') tmp.position.set(...BACK); else tmp.position.set(0, .1, .33); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix()
+  /** Where the case hangs in this body's hand, in the world. */
+  grip(out: THREE.Object3D) {
+    const from = this.hand; from.updateWorldMatrix(true, false)
+    tmp.position.set(0, -.37, 0); tmp.rotation.set(0, Math.PI / 2, 0); tmp.scale.setScalar(1); tmp.updateMatrix()
     m4.multiplyMatrices(from.matrixWorld, tmp.matrix).decompose(out.position, out.quaternion, out.scale)
   }
 }
@@ -237,7 +216,7 @@ export class Bake {
 }
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
 
-export interface Body { x: number; z: number; h: number; step: number; v: number; pace: number; acc: number; turn: number; sec: number; dip: number; held: number; pack: boolean; loose: boolean; item: 'case' | 'weight' | null; hold: 'case' | 'weight' | null; grip: number; f: Frame; seg: Seg; me: boolean }
+export interface Body { x: number; z: number; h: number; step: number; v: number; pace: number; acc: number; turn: number; sec: number; dip: number; held: number; item: boolean; hold: boolean; grip: number; f: Frame; seg: Seg; me: boolean }
 
 interface Run { r: number; a: number; b: number; way: number }      // a belt in row r from column a to b
 
@@ -381,13 +360,11 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
       const v = Math.max(0, (run(-8, 8) + run(-5, 5)) / 2), pace = Math.max(0, (run(-16, 16) + run(-9, 9)) / 2), v0 = run(-9, -1), v1 = run(1, 9)
       let sx = 0, cx = 0; for (let e = -4; e <= 5; e++) { const w = e < 0 ? 5 + e : 6 - e, q = at(e).h; sx += w * (Math.sin(q) + (Math.sin(at(e + 1).h) - Math.sin(q)) * k); cx += w * (Math.cos(q) + (Math.cos(at(e + 1).h) - Math.cos(q)) * k) }
       let turn = 0; for (const e of [3, 5, 7, 9]) turn += wrap(at(e).h - at(-e).h) / (2 * e) * HZ / 4
-      let held = -1, was = -1; for (let e = 0; e <= 26 && j - e > 0; e++) if (F[j - e].carry !== F[j - e - 1].carry || F[j - e].pack !== F[j - e - 1].pack) { held = e + k; was = F[j - e - 1].carry; break }
-      const slung = held >= 0 && F[Math.max(0, j - Math.floor(held))].pack !== F[Math.max(0, j - Math.floor(held) - 1)].pack      // it was the case that changed place
+      let held = -1, was = -1; for (let e = 0; e <= 26 && j - e > 0; e++) if (F[j - e].carry !== F[j - e - 1].carry) { held = e + k; was = F[j - e - 1].carry; break }
       out.push({
         x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, h: Math.atan2(sx, cx), step: a.step + (b.step - a.step) * k,
         v, pace, acc: v1 < 0 ? (run(-4, 0) - v0) * HZ / 5 : (v1 - v0) * HZ / 10, turn, sec: (a.tau + k) / HZ, held, dip: held < 0 ? 0 : dip(held),
-        pack: a.pack >= 0, loose: slung && held < SLING,
-        item: a.carry >= 0 ? s.items[a.carry].kind : null, hold: slung && a.carry < 0 ? 'case' : a.carry >= 0 ? s.items[a.carry].kind : was >= 0 ? s.items[was].kind : null, grip: slung ? a.carry >= 0 ? 1 : held < SLING ? Math.sin(Math.PI * held / SLING) ** 2 : 0 : a.carry >= 0 ? held < 0 ? 1 : smooth(held / 12) : was >= 0 ? 1 - smooth(held / 12) : 0,
+        item: a.carry >= 0, hold: a.carry >= 0 || was >= 0, grip: a.carry >= 0 ? held < 0 ? 1 : smooth(held / 12) : was >= 0 ? 1 - smooth(held / 12) : 0,
         f: a, seg: g, me: live && g === s.segs[s.segs.length - 1],
       })
     }
@@ -410,29 +387,25 @@ const m = this.put(model('charge'), c + .5 + k * .5, r + .5, .45); m.rotation.y 
       const onPlate = this.plates.find(p => Math.hypot(p.at[0] - b.x, p.at[1] - b.z) < .4)
       const onE = this.sim.pedestal && Math.hypot(this.sim.pedestal[0] - b.x, this.sim.pedestal[1] - b.z) < .5
       a.pose({ ...b, dir: b.f.dir, y: onE ? .42 : onPlate ? .1 - .05 * onPlate.down : 0 })
-      if (b.pack && b.loose) {      // the case on its way to the back
-        const r = s.rests.find(r => r.item === b.f.pack && b.f.tau >= r.tauEnd && b.f.tau - r.tauEnd < SLING + 2), it = a.items.case, k = smooth(b.held / SLING)
-        if (r) { this.lay(tmp2, r); a.grip('case', tmp); tmp2.position.lerp(tmp.position, k); tmp2.quaternion.slerp(tmp.quaternion, k); swing(tmp2, b.h, k); tmp2.updateMatrix(); it.parent!.updateWorldMatrix(true, false); m4.copy(it.parent!.matrixWorld).invert().multiply(tmp2.matrix).decompose(it.position, it.quaternion, it.scale) }
-      }
       if (b.f.carry >= 0 && b.held >= 0 && b.held < 10) {           // still on its way up from the floor
-        const r = s.rests.find(r => r.item === b.f.carry && b.f.tau >= r.tauEnd && b.f.tau - r.tauEnd < 12), it = a.items[s.items[b.f.carry].kind]
-        if (r) { this.lay(tmp2, r); a.grip(s.items[r.item].kind, tmp); tmp2.position.lerp(tmp.position, reach(b.held)); tmp2.quaternion.slerp(tmp.quaternion, reach(b.held)); tmp2.updateMatrix(); it.parent!.updateWorldMatrix(true, false); m4.copy(it.parent!.matrixWorld).invert().multiply(tmp2.matrix).decompose(it.position, it.quaternion, it.scale) }
+        const r = s.rests.find(r => r.item === b.f.carry && b.f.tau >= r.tauEnd && b.f.tau - r.tauEnd < 12), it = a.bag!
+        if (r) { this.lay(tmp2, r); a.grip(tmp); tmp2.position.lerp(tmp.position, reach(b.held)); tmp2.quaternion.slerp(tmp.quaternion, reach(b.held)); tmp2.updateMatrix(); it.parent!.updateWorldMatrix(true, false); m4.copy(it.parent!.matrixWorld).invert().multiply(tmp2.matrix).decompose(it.position, it.quaternion, it.scale) }
       }
     }
     if (s.L.stranger && s.strange.length) {
       const a = this.agents[n] ??= this.newAgent(); n++
-      a.pose({ ...walker(s.strange, tf, -1), dir: -1, pack: true })
+      a.pose({ ...walker(s.strange, tf, -1), dir: -1, hold: true })
     }
     for (; n < this.agents.length; n++) this.agents[n].o.visible = false
 
     // resting things
-    s.items.forEach((it, i) => {
+    s.items.forEach((_, i) => {
       const here = s.rests.filter(r => r.item === i && s.restHere(r, t)), pool = this.items[i]
       here.forEach((r, k) => {
-        const o = pool[k] ??= (() => { const o = model(it.kind, 1); this.root.add(o); return o })()
+        const o = pool[k] ??= (() => { const o = model('case', 1); this.root.add(o); return o })()
         dress(o, r.dir); o.visible = true; this.lay(o, r)
-        const n = it.kind === 'case' ? SLING : 10, w = B.findIndex(b => b.f.tau >= r.tau && b.f.tau - r.tau < n && b.f.dir === r.dir && b.held >= 0)      // still leaving the hand
-        if (w >= 0) { const k = it.kind === 'case' ? 1 - smooth(B[w].held / SLING) : 1 - reach(B[w].held); this.agents[w].grip(it.kind, tmp2); o.position.lerp(tmp2.position, k); o.quaternion.slerp(tmp2.quaternion, k); if (it.kind === 'case') swing(o, B[w].h, k) }
+        const w = B.findIndex(b => b.f.tau >= r.tau && b.f.tau - r.tau < 10 && b.f.dir === r.dir && b.held >= 0)      // still leaving the hand
+        if (w >= 0) { this.agents[w].grip(tmp2); o.position.lerp(tmp2.position, 1 - reach(B[w].held)); o.quaternion.slerp(tmp2.quaternion, 1 - reach(B[w].held)) }
       })
       for (let k = here.length; k < pool.length; k++) pool[k].visible = false
     })

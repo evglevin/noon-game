@@ -34,19 +34,28 @@ describe('doors that open by themselves', () => {
   it('it closes on whoever dawdles in the doorway', () => { expect(() => runBot(LEVELS[3], [['go', 9.3, 4], ['until', 3.2], ['go', 10.5, 4], ['until', 9]])).toThrow(/^door/) })
   it('says when it will open', () => {
     expect(runBot(LEVELS[3], [['go', 9.3, 4]]).prompt()?.label).toBe('Closed until 12:00:03'); expect(runBot(LEVELS[3], [['go', 9.3, 4], ['until', 8]]).prompt()?.label).toBe('Closed. Hold plate A')
-    expect(runBot(LEVELS[4], [['go', 18.7, 4]]).prompt()?.label).toBe('Closed until 11:59:56')
+    expect(runBot(LEVELS[4], [['go', 18.7, 4]]).prompt()?.label).toBe('Closed until 11:59:55')
   })
 })
 describe('the case', () => {
   const ghost = () => shift(runBot(LEVELS[0]).frames)
-  it('goes all the way round on your back, and is handed over only once', () => {
+  it('goes all the way round in your hand, and is handed over only once', () => {
     let had = false
-    for (const L of LEVELS) { const s = new Sim(L, L.handoff ? ghost() : undefined); expect(s.pack >= 0, `${L.name}: start`).toBe(had); const e = runBot(L, undefined, L.handoff ? ghost() : undefined); had = e.pack >= 0; expect(had, `${L.name}: end`).toBe(L.id !== 10 && L.id !== 12) }
+    for (const L of LEVELS) { const s = new Sim(L, L.handoff ? ghost() : undefined); expect(s.carry >= 0, `${L.name}: start`).toBe(had); const e = runBot(L, undefined, L.handoff ? ghost() : undefined); had = e.carry >= 0; expect(had, `${L.name}: end`).toBe(L.id !== 10 && L.id !== 12) }
   })
-  it('leaves the hands free, and only comes off where it has to be', () => {
-    const s = runBot(LEVELS[4], LEVELS[4].solution.slice(0, 4)); expect(s.pack).toBeGreaterThanOrEqual(0); expect(s.items[s.carry].kind).toBe('weight')
-    expect(new Sim(LEVELS[4]).prompt()).toBe(null); expect(runBot(LEVELS[9], LEVELS[9].solution.slice(0, 1)).prompt()).toBe(null)
-    expect(runBot(LEVELS[9], LEVELS[9].solution.slice(0, 12)).prompt()?.label).toBe('Put the case on the plinth')
+  it('holds a plate, and a door, for as long as it lies there', () => {
+    const s = runBot(LEVELS[4]), r = s.rests[0]; expect(s.rests.length).toBe(1)
+    for (let t = 0; t <= s.N; t++) expect(s.plateDown([7.5, 5.5], t), `${t}`).toBe(s.byTick[t].some(f => Math.hypot(f.x - 7.5, f.z - 5.5) < .62 && !f.ride) || t >= r.a && t < r.b!)
+    expect(s.doorOpen(0, 8.5 * HZ)).toBe(true)
+  })
+  it('can stay nowhere but where it was meant to go', () => {
+    const s = runBot(LEVELS[1], [['go', 4, 3], ['act'], ['turn', '1'], ['go', 15.2, 3.7], ['go', 21.5, 3.7]]); expect(s.status).toBe('play'); expect(s.blocked()).toBe('You cannot leave without the case.')
+    expect(s.goalState()).toEqual([{ ok: false, text: 'Carry the case', no: 'You cannot leave without the case.' }]); expect(new Sim(LEVELS[1]).goalState()).toEqual([])
+  })
+  it('cannot be put on a belt', () => { const s = runBot(LEVELS[8], [['go', 17.6, 5], ['until', 12.8], ['go', 12.5, 5]]), n = s.carry; expect(s.prompt()?.ok).toBe(false); s.step(0, 0, true); expect(s.carry).toBe(n) })
+  it('the button is only pointed out where it helps', () => {
+    expect(new Sim(LEVELS[4]).prompt()?.quiet).toBe(true); expect(runBot(LEVELS[4], LEVELS[4].solution.slice(0, 6)).prompt()).toEqual({ label: 'Put the case on the plate', ok: true })
+    expect(runBot(LEVELS[9], LEVELS[9].solution.slice(0, 13)).prompt()?.label).toBe('Put the case on the plinth')
   })
 })
 describe('the last mission works around different first runs', () => {

@@ -2,8 +2,8 @@ import type { LevelDef } from './sim'
 
 // Map legend
 //  # wall   = glass wall (see through)   O column   (space) nothing
-//  S start  E exit   P plinth   i case   w v weights
-//  A B C doors, opened by weight on every plate a b c with the same letter
+//  S start  E exit   P plinth   i case
+//  A B C doors, opened by a body or the case on every plate a b c with the same letter
 //  > < belts, by the way they run when the clock runs forward   Y the way in, shut behind you   1 2 3 turnstiles   K J shutters on a schedule   X wall that is demolished   ~ glass bridge
 
 //
@@ -81,8 +81,8 @@ export const LEVELS: LevelDef[] = [
       '#........=......#      ',
       '#################      ',
     ],
-    brief: ['Two doors, one after the other. Each stays open only while someone stands on its plate.', 'You are the only one here. That has stopped being a problem.'],
-    hint: ['Stand on the plates while you are inverted. Then turn around in time, and walk through the doors while your earlier self is still standing there.', 'You will reach door A first, but by then time runs the other way for you. So hold plate B first and plate A second.'],
+    brief: ['Two doors, one after the other. Each stays open only while its plate is held.', 'You are the only one here. That has stopped being a problem.'],
+    hint: ['Stand on the plates while you are inverted. Then turn around in time, and walk through the doors while your earlier self is still standing there.', 'You will reach door A first, but by then time runs the other way for you. So hold plate B first and plate A second.', 'The case can hold a plate too. Just pick it up again before you turn around, because you cannot leave without it.'],
     tips: [
       { at: 'start', text: 'You came in inverted, so the clock runs back from noon. Hold Shift to speed up time. Hold Z to undo.' },
     ],
@@ -111,25 +111,25 @@ export const LEVELS: LevelDef[] = [
     solution: [['go', 9.3, 4], ['until', 3.2], ['go', 14, 4], ['wait', 3], ['turn', '1'], ['go', 20.5, 4.5], ['until', 2.8], ['go', 19.5, 7.5]],
   },
   {
-    id: 5, name: 'Weight', T: 14, startCarry: 'i', due: { A: [7, 10] }, startDir: -1, exitDir: 1, itemDir: -1, at: [85, 17], way: [[85, 21], [79, 21]],
+    id: 5, name: 'Weight', T: 15, startCarry: 'i', due: { A: [7, 10] }, startDir: -1, exitDir: 1, at: [85, 17], way: [[85, 21], [79, 21]],
     map: [
       '######################YY##',
       '#.........#......#.......#',
       '#......a..=......#.....S.#',
       'E.........1......A.......#',
       'E.........=......A.......#',
-      '#.v....a..=..w...#.......#',
+      '#......a..=......#.......#',
       '#.........#......#.......#',
       '##########################',
     ],
-    brief: ['This door needs both plates held at once.', 'The weights here are inverted, like you.'],
-    hint: ['You can only lift a weight that moves in your direction. The one across the glass will not match you once you turn around.', 'Anything you carry through a turnstile turns around with you. Take the near weight along, drop it on one plate, and stand on the other.'],
+    brief: ['This door needs both plates held at once. There is only one of you on the way out.', 'But you are not empty-handed.'],
+    hint: ['The case is heavy enough to hold a plate. Put it on one, and stand on the other.', 'Whatever you carry through a turnstile turns around with you, and you can only lift what moves in your direction. So keep the case until you are on the other side, and take it with you when you leave.'],
     tips: [
       { at: 'start', text: 'Drag the strip below to look at another moment. Time waits while you do.' },
-      { at: 'carry', text: 'Whatever you carry through a turnstile turns around with you.' },
+      { at: 'turned', text: 'The case turned around with you. You can put it down and pick it up again.' },
     ],
     late: 'The clock struck twelve and you were still inside. Look for a shorter way from the plates to the door.',
-    solution: [['go', 18.7, 4], ['until', 9.8], ['go', 13.5, 5.5], ['act'], ['wait', 2.5], ['turn', '1'], ['go', 7.5, 5.5], ['act'], ['go', 7.5, 2.5], ['until', 10], ['go', 0.5, 3.5]],
+    solution: [['go', 18.7, 4], ['until', 9.8], ['go', 13.5, 3.5], ['until', 4.5], ['turn', '1'], ['go', 7.5, 5.5], ['act'], ['go', 7.5, 2.5], ['until', 10], ['go', 7.2, 4.9], ['act'], ['go', 0.5, 4.2]],
   },
   {
     id: 6, name: 'Watchman', T: 22, startCarry: 'i', exitDir: -1, at: [50, 17], way: [[50, 21], [30, 21], [30, 25]],
@@ -213,24 +213,24 @@ export const LEVELS: LevelDef[] = [
     solution: [['go', 17.6, 5], ['until', 12.8], ['hold', 7.5, 4.5, 5.5], ['go', 3.5, 5.3], ['turn', '1'], ['go', 14.5, 2], ['hold', 15.5, 1.5, 13], ['go', 19, .5]],
   },
   {
-    id: 10, name: 'Dead drop', T: 26, startCarry: 'i', exitDir: -1, at: [-40, 18], way: [[-40, 24], [-44, 24], [-44, 13], [-23, 13], [-23, 10]],
+    id: 10, name: 'Dead drop', T: 14, startCarry: 'i', exitDir: -1, at: [-40, 18], way: [[-40, 24], [-44, 24], [-44, 13], [-23, 13], [-23, 10]],
     map: [
-      '       #########            ',
-      '       #.......#            ',
-      '########..#1#..#############',
-      '#.#....#..........#........#',
-      '#.#.P..#......a...#........#',
-      'E.B....A.b........K........#',
-      'E.B....A..........K....w...#',
-      '#.#....#....S.a...#........#',
-      '#.#....#..........#........#',
+      '############################',
+      '#......#..........#........#',
+      '#......#..........#........#',
+      '#......#......a...#...#....#',
+      '#......#..........#...#....#',
+      'E..P...A..........K...1....#',
+      'E......A..........K...#....#',
+      '#......#....S.a...#........#',
+      '#......#..........#........#',
       '############YY##############',
     ],
-    sched: { K: [[8, 26]] }, schedName: { K: 'vault open' },
-    brief: ['They want the case on that plinth at 12:00:00, the moment you came in with it.', 'The doors are yours to hold. The vault opens at 12:00:08.'],
-    hint: ['Something put down by an inverted hand has always been there. Carry the case to the plinth while inverted.', 'Go through your way out from the end. Door B comes last, just after noon, so hold its plate before you do anything else.', 'Door A needs both of its plates held. Put the weight from the vault on one and stand on the other for a few seconds. Then turn around, and walk through while your earlier self is still standing there.'],
+    sched: { K: [[8, 14]] }, schedName: { K: 'vault open' },
+    brief: ['They want the case on that plinth at 12:00:00, the moment you came in with it.', 'The turnstile is in the vault, and the vault opens at 12:00:08.'],
+    hint: ['Something put down by an inverted hand has always been there. Carry the case to the plinth while inverted.', 'Door A needs both of its plates held while you walk through it inverted. So hold them before you go to the vault: the case on one, you on the other.', 'Take the case with you when you leave the plates. For a while there will be two of it: one on the plate, and one in the hand of the one who walks past.'],
     goal: { placeAtStart: 'i' },
-    solution: [['go', 9.5, 5.5], ['until', 6], ['go', 17, 6.4], ['until', 9], ['go', 23.5, 6.5], ['act'], ['go', 14.5, 7.5], ['act'], ['go', 14.5, 4.5], ['until', 17], ['turn', '1'], ['go', 4.5, 5.5], ['act'], ['go', 3.5, 5.5], ['until', 5.5], ['go', .5, 5.8]],
+    solution: [['go', 14.5, 7.5], ['act'], ['go', 14.5, 3.5], ['until', 6], ['go', 14.7, 6.9], ['act'], ['go', 17, 6.5], ['until', 8.2], ['go', 21.3, 6.4], ['until', 11], ['turn', '1'], ['go', 20.5, 5.4], ['go', 4.4, 5.5], ['act'], ['go', .5, 6.2]],
   },
   {
     id: 11, name: 'Pincer', T: 43, noon: 26, due: { A: [36, 39] }, startDir: -1, exitDir: -1, itemDir: -1, at: [-36, -3], way: [[-24, -3], [-24, -7], [12, -7], [12, 0]],

@@ -16,7 +16,7 @@ const put = (n: string, x: number, z: number, o: { d?: number; ry?: number; sy?:
 const wall = (x: number, z: number, gate?: [number, number]) => { const m = new THREE.Mesh(wallTile(x, z, 0, .86, 0, gate), M.wall); m.castShadow = m.receiveShadow = true; s.add(m) }
 const cam = new THREE.PerspectiveCamera(16, W / H, .1, 200)
 if (view === 'objects') {          // close up
-  put('case', -2.9, .9, { d: 1, ry: .5 }); put('case', -2.1, .9, { d: -1, ry: Math.PI + .5 }); put('weight', -1.25, .9); put('plate', -.2, .9); put('plinth', 1, .9, { ry: .3 }); put('charge', 1.9, .9, { y: .3, k: 1.6, ry: -.9 }); put('bird', 2.8, .9, { y: .5, k: 1.3, ry: .7 })
+  put('case', -2.9, .9, { d: 1, ry: .5 }); put('case', -2.1, .9, { d: -1, ry: Math.PI + .5 }); put('plate', -.2, .9); put('plinth', 1, .9, { ry: .3 }); put('charge', 1.9, .9, { y: .3, k: 1.6, ry: -.9 }); put('bird', 2.8, .9, { y: .5, k: 1.3, ry: .7 })
   put('sentry', -2.6, -1.1); put('sentry', -1.6, -1.1, { ry: .8 }); put('sentry', -.6, -1.1, { ry: Math.PI / 2 }); put('sentry', .4, -1.1, { ry: Math.PI }); put('bench', 1.8, -1.1, { ry: .3 }); put('cypress', 3, -1.1)
   cam.position.set(0, 7, 14); cam.lookAt(.1, .55, -.55)
 } else {                           // as built into a mission

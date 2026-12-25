@@ -4,7 +4,6 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { N8AOPass } from 'n8ao'
 import { pol } from './materials'
 import { Stage, Agent, buildGround, model, dress, sink } from './world'
-import { restingPlace } from './ring'
 import { Building } from './building'
 import { smooth, type Sim } from './sim'
 
@@ -67,8 +66,8 @@ export class View {
     this.shift(sim); this.flying = true
   }
   /** Go on to the next room, keeping the one behind in sight. Returns how far the picture has moved. */
-  leave(sim: Sim): [number, number] { this.flying = false; this.vel.set(0, 0); const d = this.shift(sim); this.stage!.hideMe = true; if (this.spare) this.spare.visible = false; return d }
-  arrive() { this.end(); this.walker.o.visible = false; this.stage!.hideMe = false; if (this.spare) this.spare.visible = true; for (const o of this.stage!.entry) o.position.y = 0 }
+  leave(sim: Sim): [number, number] { this.flying = false; this.vel.set(0, 0); const d = this.shift(sim); this.stage!.hideMe = true; return d }
+  arrive() { this.end(); this.walker.o.visible = false; this.stage!.hideMe = false; for (const o of this.stage!.entry) o.position.y = 0 }
   /** Every room is played around the same point, so going to another one moves everything that is already there. */
   private shift(sim: Sim): [number, number] {
     const a = this.stage!.sim.L.at, b = sim.L.at, dx = a[0] - b[0], dz = a[1] - b[1]
@@ -79,19 +78,8 @@ export class View {
   }
   /** The room behind is out of sight, or no longer needed. */
   private end() { this.flying = false; this.vel.set(0, 0); this.left?.dispose(); this.left = null; if (this.stage) this.building.anchor(this.stage.sim.L.id) }
-  /** What you carried out stays in the corridor, by the door you go in at, unless the next mission starts with it in your hands. */
-  private spare: THREE.Object3D | null = null; private from: THREE.Object3D | null = null; private fall = 0
-  private leaveBy(kind: 'case' | 'weight', dir: 1 | -1, way: [number, number][], at: [number, number]) {
-    const [x, z] = restingPlace(way), it = this.spare = model(kind, dir); dress(it, dir)
-    it.position.set(x - at[0], 0, z - at[1]); it.rotation.y = .3; this.scene.add(it)
-  }
-  putDown(kind: 'case' | 'weight', dir: 1 | -1, way: [number, number][]) {
-    if (!this.spare) this.leaveBy(kind, dir, way, this.stage!.sim.L.at)
-    this.from = new THREE.Object3D(); this.walker.grip(kind, this.from); this.fall = 0; this.spare!.visible = true
-  }
   private stand(sim: Sim, also = 0) {
     this.stage = new Stage(sim); this.scene.add(this.stage.root); this.building.anchor(sim.L.id, also)
-    this.spare?.removeFromParent(); this.spare = this.from = null
   }
   /** Set the world's polarity at once, or sweep it outwards from (x, z). */
   polarity(inv: boolean, x?: number, z?: number) {
@@ -102,7 +90,7 @@ export class View {
   }
   get inv() { return pol.uNew.value > .5 }
 
-  frame(tf: number, noon: number, dir: number, live: boolean, dt: number, real: number, opt: { px?: number; pz?: number; wide?: boolean; menu?: boolean; trails?: boolean; brk?: number; dim?: number; card?: number; walk?: { k: number; x: number; z: number; h: number; step: number; v: number; dir: number; tf: number; item: 'case' | 'weight' | null; pack: boolean } }) {
+  frame(tf: number, noon: number, dir: number, live: boolean, dt: number, real: number, opt: { px?: number; pz?: number; wide?: boolean; menu?: boolean; trails?: boolean; brk?: number; dim?: number; card?: number; walk?: { k: number; x: number; z: number; h: number; step: number; v: number; dir: number; tf: number; item: boolean } }) {
     if (this.wave) { this.wave += dt; pol.uR.value = 1.5 * this.wave * 9 + (this.wave * 5.2) ** 2; if (pol.uR.value > 90) { this.wave = 0; pol.uOld.value = pol.uNew.value; pol.uR.value = 999 } }
     this.side += ((opt.card && this.w > 600 ? Math.min(opt.card, this.w * .4) * .5 : 0) - this.side) * (1 - Math.exp(-dt * 4))
     this.lift += ((opt.card && this.w <= 600 ? this.h * .13 : 0) - this.lift) * (1 - Math.exp(-dt * 4))      // on a tall phone the card is below, so the room moves up
@@ -110,14 +98,10 @@ export class View {
     // in the menu the sun stands still at noon, so that nothing but the camera moves; in a corridor it goes on with the clock
     const now = opt.menu ? 0 : w ? (w.tf - this.left!.sim.noon) / 60 : (tf - noon) / 60, sec = this.sec += (now - this.sec) * (this.over < 0 || Math.abs(now - this.sec) < .5 ? 1 : 1 - Math.exp(-dt * 4))      // it swings over when another moment is shown
     st.draw(tf, dir, live, real, opt.trails ?? true)
-    if (this.from && this.spare) {
-      const to = this.spare.userData.to ??= { p: this.spare.position.clone(), q: this.spare.quaternion.clone() }, k = Math.min(1, this.fall += dt / .28)
-      this.spare.position.lerpVectors(this.from.position, to.p, k); this.spare.position.y = this.from.position.y * (1 - k * k); this.spare.quaternion.slerpQuaternions(this.from.quaternion, to.q, k); if (k === 1) this.from = null
-    }
     const there = w ? smooth((w.k - .62) / .38) : 1      // how far the picture has settled on the next room
     if (w) {
       this.left!.draw(w.tf, dir, false, real, false)
-      this.walker.pose({ x: w.x, z: w.z, h: w.h, step: w.step, v: w.v, dir: w.dir, me: true, sec: real, hold: w.item, item: w.item, pack: w.pack })
+      this.walker.pose({ x: w.x, z: w.z, h: w.h, step: w.step, v: w.v, dir: w.dir, me: true, sec: real, hold: w.item })
       for (const o of st.entry) sink(o, smooth((3.4 - Math.hypot(o.position.x - w.x, o.position.z - w.z)) / 1.6))
     }
     const wide = opt.wide || opt.menu, ease = 1 - Math.exp(-dt * 3.2)

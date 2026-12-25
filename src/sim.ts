@@ -19,8 +19,7 @@ export type Dir = 1 | -1
 export interface Frame {
   t: number; dir: Dir; x: number; z: number; h: number
   step: number      // walk cycles so far; drives the legs
-  carry: number     // the weight in both hands: item index or -1
-  pack: number      // the case on the back: item index or -1
+  carry: number     // the case in the right hand: item index or -1
   ride: number      // 0, or position 1..2*RIDE+1 inside a turnstile
   req: number       // door this body needs open at this tick, or -1
   exp: number       // how close to being noticed, 0..EXPOSE
@@ -40,7 +39,7 @@ export interface LevelDef {
   noon?: number     // when the clock strikes twelve, in seconds: at the end if you leave forward, at the start if you leave inverted
   at: [number, number]; way?: [number, number][]      // its place in the ring, see levels.ts
   startDir?: Dir; exitDir?: Dir | 0
-  itemDir?: Dir     // which way through time the things in the room move
+  itemDir?: Dir     // which way through time a case lying in the room moves
   sched?: Record<string, [number, number][]>
   schedName?: Record<string, string>
   blast?: number
@@ -58,7 +57,7 @@ export type Cmd =
 
 export interface Door { id: string; tiles: [number, number][]; plates: [number, number][]; cx: number; cz: number }
 export interface Gate { id: string; c: number; r: number; horiz: boolean }
-export interface Item { id: string; kind: 'case' | 'weight'; x: number; z: number }
+export interface Item { id: string; x: number; z: number }
 export interface Rest { item: number; x: number; z: number; dir: Dir; a: number; b: number | null; tau: number; tauEnd: number }
 export interface Cross { b: number; dir: Dir; tau0: number; tau1: number; lo: number; hi: number; end: number; done: boolean }
 export interface Debt { door: number; t0: number; t1: number; dir: Dir; need: number; paid: number; lo: number; hi: number }      // `dir` = of whoever walks through; lo..hi is the part that has to be held
@@ -67,7 +66,6 @@ export interface SentryState { x: number; z: number; h: number; step: number }
 export const WATCH = 1.1      // the watchman is this much bigger than an agent, and so are his steps
 
 export const EXPOSE = 20
-const ITEM_KIND: Record<string, 'case' | 'weight'> = { i: 'case', w: 'weight', v: 'weight' }
 
 export class Sim {
   L: LevelDef; N: number; noon: number; W: number; H: number; map: string[]
@@ -88,7 +86,7 @@ export class Sim {
   private unheld = 0; private slip = 0; private drift = 0
 
   t: number; dir: Dir; x: number; z: number; h = 0; vx = 0; vz = 0; steps = 0
-  carry = -1; pack = -1; ride = 0; exp = 0
+  carry = -1; ride = 0; exp = 0
   status: 'play' | 'fail' | 'win' = 'play'
   fail: FailCode | null = null
   note = ''            // one-shot message for the HUD
@@ -106,16 +104,16 @@ export class Sim {
     this.t = this.dir === 1 && this.noon === this.N ? 0 : this.noon      // on the stroke of noon, except the very first time
     this.x = this.start[0]; this.z = this.start[1]
     const d = this.wayIn(); this.h = Math.atan2(d[0], d[1])
-    if (L.startCarry) this.pack = this.items.findIndex(i => i.id === L.startCarry)
+    if (L.startCarry) this.carry = this.items.findIndex(i => i.id === L.startCarry)
     this.items.forEach((it, i) => {
       const dir = L.itemDir ?? 1
-      if (i !== this.pack && it.x >= 0) this.rests.push({ item: i, x: it.x, z: it.z, dir, a: dir === -1 ? this.N : 0, b: null, tau: -1, tauEnd: Infinity })
+      if (i !== this.carry && it.x >= 0) this.rests.push({ item: i, x: it.x, z: it.z, dir, a: dir === -1 ? this.N : 0, b: null, tau: -1, tauEnd: Infinity })
     })
     if (ghost?.length) {
       const fr = ghost.map((f, i) => ({ ...f, tau: -1e6 + i }))
       this.ghosts.push({ dir: 1, from: fr[0].t, frames: fr })
       for (const f of fr) this.byTick[f.t]?.push(f)
-      const p = fr.find(f => f.pack >= 0)
+      const p = fr.find(f => f.carry >= 0)
       if (p) { this.handoffTick = p.t; this.handoffTau = p.tau; this.handoffAt = L.home ?? [p.x, p.z] }
     }
     if (L.stranger) this.strange[0] = { x: L.stranger.from[0], z: L.stranger.from[1], h: 0, step: 0 }
@@ -138,9 +136,9 @@ export class Sim {
     }
     for (const id of '123') for (const [c, r] of cells[id] ?? [])
       this.gates.push({ id, c, r, horiz: walk(this.ch(c - 1, r)) && walk(this.ch(c + 1, r)) })
-    for (const id of 'iwv') if (cells[id]) this.items.push({ id, kind: ITEM_KIND[id], x: cells[id][0][0] + .5, z: cells[id][0][1] + .5 })
+    if (cells.i) this.items.push({ id: 'i', x: cells.i[0][0] + .5, z: cells.i[0][1] + .5 })
     if (this.L.startCarry && !this.items.some(i => i.id === this.L.startCarry))
-      this.items.push({ id: this.L.startCarry, kind: ITEM_KIND[this.L.startCarry], x: -1, z: -1 })
+      this.items.push({ id: this.L.startCarry, x: -1, z: -1 })
     const seen = new Set<string>()
     for (const [c, r] of cells['~'] ?? []) {
       if (seen.has(c + ',' + r)) continue
@@ -245,7 +243,9 @@ export class Sim {
   itemAt(id: string) { return this.items.findIndex(i => i.id === id) }
   goalState(): { ok: boolean; text: string; no: string }[] {      // `no` is said at the way out
     const g = this.L.goal, out: { ok: boolean; text: string; no: string }[] = []
-    if (g?.carry) out.push({ ok: this.pack === this.itemAt(g.carry), text: 'Carry the case', no: 'You do not have the case. Hold Z to undo.' })
+    // the case never stays behind, unless leaving it is what you came for. It is only worth a line in the list when it is not in your hand
+    const all = !g?.placeAtStart && !this.L.handoff, i = this.itemAt(g?.carry ?? this.L.startCarry ?? '')
+    if (all && i >= 0 && (g?.carry || this.carry !== i)) out.push({ ok: this.carry === i, text: 'Carry the case', no: 'You cannot leave without the case.' })
     if (g?.placeAtStart) {
       const i = this.itemAt(g.placeAtStart)
       out.push({ ok: this.rests.some(r => r.item === i && near(r.x, r.z, this.pedestal!, .7) && this.restHere(r, 0)), text: `Case on the plinth at ${clock(0, this.noon)}`, no: `The case was not on the plinth at ${clock(0, this.noon)}.` })
@@ -259,7 +259,7 @@ export class Sim {
   // ---- living ---------------------------------------------------------------------------
 
   private push(flip = false) {
-    const f: Frame = { t: this.t, dir: this.dir, x: this.x, z: this.z, h: this.h, step: this.steps, carry: this.carry, pack: this.pack, ride: this.ride, req: -1, exp: this.exp, tau: this.frames.length, slip: this.slip }
+    const f: Frame = { t: this.t, dir: this.dir, x: this.x, z: this.z, h: this.h, step: this.steps, carry: this.carry, ride: this.ride, req: -1, exp: this.exp, tau: this.frames.length, slip: this.slip }
     this.frames.push(f); this.byTick[this.t].push(f)
     if (flip || !this.segs.length) this.segs.push({ dir: this.dir, from: this.t, frames: [f] })
     else this.segs[this.segs.length - 1].frames.push(f)
@@ -364,17 +364,20 @@ export class Sim {
   }
 
   /** What the action button would do right now. */
-  prompt(): { label: string; ok: boolean } | null {
+  prompt(): { label: string; ok: boolean; quiet?: boolean } | null {      // `quiet` = possible, but not worth pointing out
     if (this.status !== 'play' || this.ride) return null
     const d = this.nearDoor(), shut = d >= 0 && !this.doorOpen(d, this.t)
-    if (this.canUnpack()) return { label: this.byPlinth() ? 'Put the case on the plinth' : 'Put down the case', ok: true }
-    if (this.carry >= 0 && !shut) return { label: 'Put down the weight', ok: true }
+    if (this.carry >= 0 && (!shut || this.L.stranger)) {
+      const ch = this.ch(Math.floor(this.x), Math.floor(this.z))
+      if (this.byPlinth()) return { label: 'Put the case on the plinth', ok: true }
+      if (this.beltAt(Math.floor(this.x), Math.floor(this.z))) return { label: 'The belt would carry the case away', ok: false, quiet: true }
+      return 'abc'.includes(ch) ? { label: 'Put the case on the plate', ok: true } : { label: 'Put down the case', ok: true, quiet: !this.L.handoff }
+    }
     const r = this.carry < 0 && this.nearRest()
     if (r) {
-      const k = this.items[r.item].kind
-      if (r.dir !== this.dir) return { label: `This ${k} moves the other way through time`, ok: false }
-      if (r.b !== null) return { label: `Your earlier self takes this ${k} at ${clock(r.b, this.noon)}`, ok: false }
-      return { label: 'Pick up the ' + k, ok: true }
+      if (r.dir !== this.dir) return { label: 'This case moves the other way through time', ok: false }
+      if (r.b !== null) return { label: `Your earlier self takes this case at ${clock(r.b, this.noon)}`, ok: false }
+      return { label: 'Pick up the case', ok: true }
     }
     if (shut) {
       const D = this.doors[d], w = this.dueAt(d), ahead = w && (this.dir === 1 ? this.t < w[0] : this.t > w[1])
@@ -384,8 +387,6 @@ export class Sim {
     return null
   }
 
-  /** The case stays on the back until it is where it has to go. */
-  private canUnpack() { return this.pack >= 0 && (this.pedestal ? this.byPlinth() : !!this.L.handoff) }
   private byPlinth() { return !!this.pedestal && near(this.x, this.z, this.pedestal, 1.15) }
 
   private act() {
@@ -393,19 +394,18 @@ export class Sim {
     if (!p) return
     if (!p.ok) { this.note = p.label; return }
     const tau = this.frames.length
-    const own = this.canUnpack() ? this.pack : this.carry
-    if (own >= 0) {
+    if (this.carry >= 0) {
       const c = Math.floor(this.x), r = Math.floor(this.z), ch = this.ch(c, r)
       const spot = this.byPlinth() ? this.pedestal! : 'abc'.includes(ch) ? mid([c, r]) : [this.x, this.z]
-      const R0: Rest = { item: own, x: spot[0], z: spot[1], dir: this.dir, a: this.t, b: null, tau, tauEnd: Infinity }
+      const R0: Rest = { item: this.carry, x: spot[0], z: spot[1], dir: this.dir, a: this.t, b: null, tau, tauEnd: Infinity }
       if (this.L.handoff && this.dir === 1 && this.t <= (this.ghosts[0]?.from ?? 0) && near(spot[0], spot[1], this.handoffAt, 1.1)) {
         R0.b = this.handoffTick; R0.tauEnd = this.handoffTau; R0.x = this.handoffAt[0]; R0.z = this.handoffAt[1]
       }
-      this.rests.push(R0); if (own === this.pack) this.pack = -1; else this.carry = -1
+      this.rests.push(R0); this.carry = -1
       return
     }
     const r = this.nearRest()
-    if (r) { r.b = this.t; r.tauEnd = tau; if (this.items[r.item].kind === 'case') this.pack = r.item; else this.carry = r.item }
+    if (r) { r.b = this.t; r.tauEnd = tau; this.carry = r.item }
   }
 
   private after(f: Frame) {
@@ -483,7 +483,7 @@ export class Sim {
     }
     const L = this.frames.length, f = this.frames[L - 1]
     this.t = f.t; this.dir = f.dir; this.x = f.x; this.z = f.z; this.h = f.h; this.steps = f.step
-    this.carry = f.carry; this.pack = f.pack; this.ride = f.ride; this.exp = f.exp; this.vx = this.vz = 0; this.slip = f.slip ?? 0; this.drift = this.beltAt(Math.floor(f.x), Math.floor(f.z)) * BELT * this.dir
+    this.carry = f.carry; this.ride = f.ride; this.exp = f.exp; this.vx = this.vz = 0; this.slip = f.slip ?? 0; this.drift = this.beltAt(Math.floor(f.x), Math.floor(f.z)) * BELT * this.dir
     this.rests = this.rests.filter(r => r.tau < L)
     for (const r of this.rests) if (r.tauEnd >= L && r.tauEnd !== Infinity) { r.b = null; r.tauEnd = Infinity }
     this.rides = this.rides.filter(r => r.tau < L)

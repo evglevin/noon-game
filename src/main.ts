@@ -33,11 +33,11 @@ type Save = { done: Record<number, { lived: number; span?: number }>; first?: nu
 let save: Save = { done: {} }
 try { save = { ...save, ...JSON.parse(localStorage.getItem('noon.save') ?? '{}') } } catch { /* private mode */ }
 const store = () => { try { localStorage.setItem('noon.save', JSON.stringify(save)) } catch { /* private mode */ } }
-const packRun = (s: Sim) => s.frames.flatMap(f => [f.x, f.z, f.h, 0, f.pack, f.req].map(v => Math.round(v * 1000) / 1000))
+const packRun = (s: Sim) => s.frames.flatMap(f => [f.x, f.z, f.h, 0, f.carry, f.req].map(v => Math.round(v * 1000) / 1000))
 /** The player's own first run, moved to where the last mission expects it. */
 function firstRun(): Frame[] {
   const off = GHOST_OFFSET * HZ
-  if (save.first?.length && save.first.length / 6 <= LEVELS[0].T * HZ + 1) { const a = save.first, out: Frame[] = []; let step = 0; for (let i = 0; i + 5 < a.length; i += 6) { if (i) { const d = Math.hypot(a[i] - a[i - 6], a[i + 1] - a[i - 5]); step += d / cycle(d * HZ) } out.push({ t: off + i / 6, dir: 1, x: a[i], z: a[i + 1], h: a[i + 2], step, carry: -1, pack: a[i + 4], req: a[i + 5], ride: 0, exp: 0, tau: i / 6 }) } return out }
+  if (save.first?.length && save.first.length / 6 <= LEVELS[0].T * HZ + 1) { const a = save.first, out: Frame[] = []; let step = 0; for (let i = 0; i + 5 < a.length; i += 6) { if (i) { const d = Math.hypot(a[i] - a[i - 6], a[i + 1] - a[i - 5]); step += d / cycle(d * HZ) } out.push({ t: off + i / 6, dir: 1, x: a[i], z: a[i + 1], h: a[i + 2], step, carry: a[i + 4], req: a[i + 5], ride: 0, exp: 0, tau: i / 6 }) } return out }
   return cannedRun()
 }
 const cannedRun = (): Frame[] => runBot(LEVELS[0]).frames.map(f => ({ ...f, t: f.t + GHOST_OFFSET * HZ }))
@@ -53,12 +53,12 @@ type Mode = 'menu' | 'play' | 'fail' | 'win' | 'demo' | 'walk'
 let mode: Mode = 'menu', idx = 0, sim: Sim, view: View, sel = 1
 let started = false, acc = 0, peek: number | null = null, undoing = 0, sinceMove = 0
 let rep = { t: 0, dir: 1 as 1 | -1, lo: 0, hi: 0, rest: 0 }
-let walk = { path: null as Walk | null, sec: 0, sim: null as Sim | null, step: 0, d: 0, empty: false }      // on the way to the next room; `sim` is the one behind
+let walk = { path: null as Walk | null, sec: 0, sim: null as Sim | null, step: 0, d: 0 }      // on the way to the next room; `sim` is the one behind
 let hints = 0, tips = new Set<string>(), tipUntil = 0, tipLater = 0, real = 0
 const keys = new Set<string>(), ptr = { on: false, x: 0, y: 0 }, sound = new Sound(), strip = new Strip()
 let noted = false      // is the tip on screen about something that just happened?
 let fastBtn = false, undoBtn = false, actEdge = false
-let mem = { t: 0, doors: [] as boolean[], plates: [] as boolean[], sched: [] as boolean[], steps: new Map<object, number>(), seen: 0, owed: 0, paid: 0, carry: -1, pack: -1, dir: 1, cross: 0, note: '' }
+let mem = { t: 0, doors: [] as boolean[], plates: [] as boolean[], sched: [] as boolean[], steps: new Map<object, number>(), seen: 0, owed: 0, paid: 0, carry: -1, dir: 1, cross: 0, note: '' }
 
 function show(id: string, on: boolean) { $(id).hidden = !on }
 function tip(text: string, sec = 8) { $('tip').textContent = say(text); $('tip').classList.add('on'); tipUntil = real + sec; noted = false }
@@ -74,7 +74,7 @@ function load(i: number, keepTips = false, inv?: boolean) {
 const seenOpen = () => sim.L.due ? sim.debts.filter(d => sim.seenOpen(d)).length : 0
 function resetMem() {
   actEdge = false
-  mem = { t: sim.t, doors: sim.doors.map((_, i) => sim.doorOpen(i, sim.t)), plates: sim.doors.flatMap((d, i) => d.plates.map(p => sim.padDown(i, p, sim.t))), sched: ['K', 'J'].map(k => sim.schedOpen(k, sim.t)), steps: new Map(), seen: seenOpen(), owed: sim.owed.length, paid: sim.debts.length - sim.owed.length, carry: sim.carry, pack: sim.pack, dir: sim.dir, cross: 0, note: sim.note }
+  mem = { t: sim.t, doors: sim.doors.map((_, i) => sim.doorOpen(i, sim.t)), plates: sim.doors.flatMap((d, i) => d.plates.map(p => sim.padDown(i, p, sim.t))), sched: ['K', 'J'].map(k => sim.schedOpen(k, sim.t)), steps: new Map(), seen: seenOpen(), owed: sim.owed.length, paid: sim.debts.length - sim.owed.length, carry: sim.carry, dir: sim.dir, cross: 0, note: sim.note }
 }
 /** Out of this room and through the corridor to the next one, in the same direction in time, while the clock runs on to noon. */
 function onward() {
@@ -82,7 +82,7 @@ function onward() {
   if (!way || old.status !== 'win') return play(idx + 1)
   const [x, z] = [old.x, old.z], at = LEVELS[idx + 1].at
   idx++; sim = newSim(idx); const [dx, dz] = view.leave(sim)
-  walk = { path: new Walk([[x + dx, z + dz], ...way.map(p => [p[0] - at[0], p[1] - at[1]] as [number, number]), sim.start]), sec: 0, sim: old, step: old.steps, d: 0, empty: false }
+  walk = { path: new Walk([[x + dx, z + dz], ...way.map(p => [p[0] - at[0], p[1] - at[1]] as [number, number]), sim.start]), sec: 0, sim: old, step: old.steps, d: 0 }
   mode = 'walk'; view.polarity(sim.dir === -1, x + dx, z + dz); actEdge = false
   for (const id of ['win', 'fail', 'strip']) show(id, false); $('tip').classList.remove('on')
 }
@@ -94,13 +94,11 @@ function walking(dt: number) {
   const k = Math.min(1, walk.sec / D), e = .22 / D * 2      // up to speed, along, and to a stop
   const u = k < e ? k * k / (2 * e) : k > 1 - e ? 1 - e - (1 - k) ** 2 / (2 * e) : k - e / 2
   walk.d = u / (1 - e) * P.length
-  const old = walk.sim!, way = LEVELS[idx - 1].way!, end = way[way.length - 1]
-  if (old.carry >= 0 && !walk.empty && walk.d > P.length - Math.hypot(end[0] - LEVELS[idx].at[0] - sim.start[0], end[1] - LEVELS[idx].at[1] - sim.start[1]) - 2.5) { walk.empty = true; view.putDown(old.items[old.carry].kind, old.dir as 1 | -1, way); sound.play('drop') }
   const v = dt ? (walk.d - was) / dt : 0; walk.step += (walk.d - was) / cycle(Math.min(v, SPEED * 1.35))
   if (Math.floor(walk.step * 2) !== Math.floor((walk.step - (walk.d - was) / cycle(Math.min(v, SPEED * 1.35))) * 2)) sound.play('step', 1, .4, .95)
   if (k >= 1) return play(idx, false, true)
   const o = walk.sim!, [x, z] = P.point(walk.d), tf = o.t + (o.noon - o.t) * k
-  view.frame(sim.t, sim.noon, sim.dir, true, dt, real, { walk: { k, x, z, h: P.heading(walk.d), step: walk.step, v: Math.min(v, SPEED), dir: o.dir, tf, item: o.carry >= 0 && !walk.empty ? o.items[o.carry].kind : null, pack: o.pack >= 0 }, trails: false })
+  view.frame(sim.t, sim.noon, sim.dir, true, dt, real, { walk: { k, x, z, h: P.heading(walk.d), step: walk.step, v: Math.min(v, SPEED), dir: o.dir, tf, item: o.carry >= 0 }, trails: false })
   $('clock').textContent = clock(tf, o.noon, true); const sm = document.createElement('small'); sm.textContent = o.dir === 1 ? 'Forward' : 'Inverted'; $('clock').append(sm)
 }
 function play(i: number, keepTips = false, there = false) {
@@ -333,7 +331,6 @@ function events() {
   const seen = seenOpen(); if (seen > mem.seen) { sound.play('credit'); tipFor('debt') } mem.seen = seen
   if (owed < mem.owed && paid > mem.paid) { sound.play('paid'); if (started) tip('That is why the door was open.', 4) }
   mem.owed = owed; mem.paid = paid
-  if (sim.pack !== mem.pack) { sound.play(sim.pack >= 0 ? 'pick' : 'drop'); if (sim.pack >= 0) tipFor('carry'); mem.pack = sim.pack }
   if (sim.carry !== mem.carry) { sound.play(sim.carry >= 0 ? 'pick' : 'drop'); if (sim.carry >= 0) tipFor('carry'); mem.carry = sim.carry }
   if (sim.nearRest()) tipFor('item'); if (sim.nearDoor() >= 0) tipFor('door')
   if (sim.exp > 1 && Math.floor(sim.exp) % 5 === 0) sound.play('eye', 1, 1, .8 + sim.exp / 20)
@@ -384,7 +381,7 @@ function ui(tf: number, dir: number, live: boolean) {
   if (sim.owed.length && goals !== undefined && (mode === 'play' || mode === 'fail')) for (const d of sim.L.handoff ? [] : sim.owed.slice(0, 3)) if (d.t1 - d.t0 > 6 && sim.seenOpen(d)) goals.push({ ok: false, debt: true, text: `Hold ${plates(sim.doors[d.door])}${sim.owedSpan(d).one ? ' at ' : ', '}${sim.owedSpan(d).text}` })
   if (mode === 'play' || mode === 'fail') goals.push({ ok: false, text: 'Reach the way out' })
   const key = JSON.stringify(goals); if ($('goals').dataset.k !== key) { $('goals').dataset.k = key; $('goals').replaceChildren(...goals.map(g => { const li = document.createElement('li'); li.textContent = g.text; li.className = (g.ok ? 'ok' : '') + (g.debt ? ' debt' : ''); return li })) }
-  const pr = mode === 'play' && live && peek === null ? sim.prompt() : null, el = $('prompt')
+  const can = mode === 'play' && live && peek === null ? sim.prompt() : null, pr = can?.quiet ? null : can, el = $('prompt')
   el.className = pr ? 'on' + (pr.ok ? '' : ' no') : ''; if (pr && el.dataset.k !== pr.label) { el.dataset.k = pr.label; const b = document.createElement('b'), t = document.createElement('span'); b.textContent = touch ? 'Act' : 'E'; t.textContent = pr.label; el.replaceChildren(b, t) }
   if (real > tipUntil) $('tip').classList.remove('on')
   strip.draw(sim, tf, inv, real, peek !== null)

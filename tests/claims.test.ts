@@ -38,4 +38,9 @@ describe('what the hints say is true', () => {
       const s = new Sim(LEVELS[6]); if (dir === 1) { s.dir = 1; s.t = 300 } s.x = x0 + k * i / 60 * .7; s.z = z
       for (let j = 0; j < 200 && s.status === 'play' && (k > 0 ? s.x < 15 : s.x > 6); j++) s.step(k, 0)
       expect(s.fail, `${dir} ${z} ${s.x}`).toBe(null) } })
+  it('3: the case can hold one plate while you stand on the other', () => {
+    for (const u of [3, 5, 7]) expect(run(3, [['go', 6.5, 3.5], ['act'], ['go', 3.5, 3.5], ['until', u], ['go', 6, 3.5], ['act'], ['turn', '1'], ['go', 15.2, 4], ['go', 18, 4], ['go', 22.5, 4]]), `${u}`).toBe('win') })
+  it('10: hold the plates, wait a little in the vault, and there is room for error', () => {
+    const at = (i: number, t: number): Cmd[] => LEVELS[9].solution.map((c, j) => j === i ? ['until', t] : c)
+    for (const t of [5, 6]) expect(run(10, at(3, t)), `${t}`).toBe('win'); for (const t of [11, 12, 12.8]) expect(run(10, at(9, t)), `${t}`).toBe('win') })
 })

@@ -33,7 +33,7 @@ The main menu also has a full screen icon (top right) and Reset progress.
 
 ## How it works
 
-- `src/sim.ts` is the whole game with no rendering. Every body, door, weight and bridge is a function of the clock
+- `src/sim.ts` is the whole game with no rendering. Every body, door, case and bridge is a function of the clock
   tick, so the world can be shown in either direction. Some doors stand open for a few seconds before
   anybody has held their plates (`due` in `src/levels.ts`); your last pass has to hold them for all of that time.
 - `src/levels.ts` holds the missions as text maps, each with a scripted solution (`src/bot.ts` plays it).

@@ -23,7 +23,7 @@ export interface Motion {
   h: number         // heading: paces the feet when turning on the spot
   sec: number       // own time, for breathing
   dip: number       // 0..1, bending down to lift or put down something
-  hold: 'case' | 'weight' | null
+  hold: boolean     // the case, in the right hand
   grip: number      // 0..1, how far the arms have taken up the load
 }
 export interface Leg { x: number; hip: number; knee: number; foot: number; yaw: number; roll: number }
@@ -69,8 +69,8 @@ export function motion(m: Motion): Joints {
   // hips: a runner is lowest in mid-stance and highest in the air; a walker the other way round
   const beat = Math.cos(2 * (ph - Math.PI * D)), breath = Math.sin(m.sec * TAU / 3.6), sway = Math.sin(m.sec * TAU / 7.3)
   const lean = go * mix(.05, .17, r) + clamp(m.acc * .013, -.24, .2), bank = clamp(m.turn * m.v * .011, -.24, .24)
-  const load = m.hold === 'weight' ? m.grip : 0, bag = m.hold === 'case' ? m.grip : 0
-  const hipY = HIP - .004 - go * mix(.022, .044, r) + go * beat * mix(.021, -.022, r) - .16 * m.dip * (1 - .6 * go * r) - .012 * load - .016 * Math.abs(bank) / .24 - Math.max(0, -m.acc) * .0012
+  const bag = m.hold ? m.grip : 0
+  const hipY = HIP - .004 - go * mix(.022, .044, r) + go * beat * mix(.021, -.022, r) - .16 * m.dip * (1 - .6 * go * r) - .016 * Math.abs(bank) / .24 - Math.max(0, -m.acc) * .0012
   const over = go * Math.cos(ph - Math.PI * D)      // +1 when all the weight is on the left foot, -1 on the right
   const hipX = bank * .2 + mix(.016, .008, r) * over + idle * .012 * sway
   const hipZ = -.05 * m.dip
@@ -86,7 +86,7 @@ export function motion(m: Motion): Joints {
     return { x, ...s, yaw, roll: Math.atan2(x, hipY - y) }
   }
   // left leg forward = +1; the shoulders and arms answer it
-  const s = Math.cos(ph + .25), late = Math.cos(ph - .25), twist = go * mix(.1, .24, r) * s * (1 - .6 * load - .25 * bag)
+  const s = Math.cos(ph + .25), late = Math.cos(ph - .25), twist = go * mix(.1, .24, r) * s * (1 - .25 * bag)
   const arm = (side: 1 | -1): { a: [number, number, number]; f: number } => {
     const k = side * s, kl = side * late, A = go * mix(.42, .8, r)
     return {
@@ -95,11 +95,11 @@ export function motion(m: Motion): Joints {
     }
   }
   const L = arm(1), R = arm(-1)
-  let armL = L.a, armR = R.a, foreL = L.f, foreR = R.f
+  const armL = L.a, foreL = L.f
+  let armR = R.a, foreR = R.f
   const to = (a: [number, number, number], b: [number, number, number], k: number): [number, number, number] => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)]
   if (bag) { armR = to(armR, [.03 - go * mix(.1, .12, r) * s - .75 * m.dip, 0, -.13 - .05 * go * r], bag); foreR = mix(foreR, -.1 - .1 * go * r - .1 * m.dip, bag) }
-  if (load) { const j = go * mix(.02, .05, r) * beat; armL = to(armL, [-.72 + j - .25 * m.dip, .1, .1], load); armR = to(armR, [-.72 + j - .25 * m.dip, -.1, -.1], load); foreL = mix(foreL, -.82 - j, load); foreR = mix(foreR, -.82 - j, load) }
-  const pitch = lean * (1 - .9 * load) - .07 * load + go * r * .035 * Math.cos(2 * ph - 1.2) + .01 * breath * idle + .85 * m.dip
+  const pitch = lean + go * r * .035 * Math.cos(2 * ph - 1.2) + .01 * breath * idle + .85 * m.dip
   const tilt = -bank * .8 - mix(.03, .045, r) * over - .055 * bag - idle * .018 * sway
   return {
     hipX, hipY, hipZ,
